@@ -513,6 +513,14 @@ function Dashboard() {
   ];
   const visibleCards = ALL_CARDS.filter((card) => !card.ownerOnly || canSeeFinancials);
 
+  const validComparison = (c) => {
+    if (!c || c.available !== true) return undefined;
+    const numbers = [c.today, c.yesterday, c.diff];
+    if (!numbers.every((n) => typeof n === "number" && Number.isFinite(n))) return undefined;
+    if (c.pct != null && !Number.isFinite(c.pct)) return { ...c, pct: null };
+    return c;
+  };
+
   const fetchDashboard = async () => {
     setLoading(true);
     setError("");
@@ -780,9 +788,8 @@ function Dashboard() {
                 value={card.value}
                 icon={card.icon}
                 iconBg={card.iconBg}
-                kpi={card.kpi}
                 status={data.kpis?.[card.kpi]?.status}
-                comparison={data.kpis?.[card.kpi]?.comparison}
+                comparison={validComparison(data.kpis?.[card.kpi]?.comparison)}
               />
             ))}
       </div>
