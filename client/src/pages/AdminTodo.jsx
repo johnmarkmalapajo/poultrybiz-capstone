@@ -812,39 +812,47 @@ const toggleActiveFor = async (t) => {
                       {pendingPersonal.length > 0 && (
                         <div className="pw-section">
                           <div className="pw-section-title">{tr("Pending Personal Tasks")}</div>
-                          <table className="pw-table pw-table-personal">
-                            <thead><tr><th>{tr("Category")}</th><th>{tr("Task Title")}</th><th>{tr("Due Date")}</th><th>{tr("Status")}</th></tr></thead>
-                            <tbody>
-                              {pendingPersonal.map((t) => (
-                                <tr key={t._id}>
-                                  <td title={t.type}>{t.type ? tr(t.type) : "—"}</td>
-                                  <td title={t.title}>{t.title}</td>
-                                  <td>{t.dueDate ? String(t.dueDate).split("T")[0] : "—"}</td>
-                                  <td>{tr(t.status)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                          {/* Scrolls sideways on its own (swipe on mobile) so no column is
+                              squeezed or hidden; the modal itself never scrolls sideways. */}
+                          <div className="pw-table-scroll" tabIndex={0} role="region" aria-label={tr("Pending Personal Tasks")}>
+                            <table className="pw-table pw-table-personal">
+                              <thead><tr><th>{tr("Category")}</th><th>{tr("Task Title")}</th><th>{tr("Due Date")}</th><th>{tr("Status")}</th></tr></thead>
+                              <tbody>
+                                {pendingPersonal.map((t) => (
+                                  <tr key={t._id}>
+                                    <td title={t.type}>{t.type ? tr(t.type) : "—"}</td>
+                                    <td title={t.title}>{t.title}</td>
+                                    <td>{t.dueDate ? String(t.dueDate).split("T")[0] : "—"}</td>
+                                    <td>{tr(t.status)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
                         </div>
                       )}
                       {pendingAssigned.length > 0 && (
                         <div className="pw-section">
                           <div className="pw-section-title">{tr("Pending Assigned Tasks")}</div>
-                          <table className="pw-table pw-table-assigned">
-                            <thead><tr><th>{tr("Assigned By")}</th><th>{tr("Category")}</th><th>{tr("Task Title")}</th><th>{tr("Task Time")}</th><th>{tr("Due Date")}</th><th>{tr("Status")}</th></tr></thead>
-                            <tbody>
-                              {pendingAssigned.map((t) => (
-                                <tr key={t._id}>
-                                  <td title={t.assignedBy}>{t.assignedBy || "—"}</td>
-                                  <td title={t.type}>{t.type ? tr(t.type) : "—"}</td>
-                                  <td title={t.title}>{t.title}</td>
-                                  <td>{taskTimeCell(t.taskTime)}</td>
-                                  <td>{t.category === "Primary" ? "—" : (t.dueDate ? String(t.dueDate).split("T")[0] : "—")}</td>
-                                  <td>{tr(t.status)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                          {/* Scrolls sideways on its own (swipe on mobile) so no column is
+                              squeezed or hidden; the modal itself never scrolls sideways. */}
+                          <div className="pw-table-scroll" tabIndex={0} role="region" aria-label={tr("Pending Assigned Tasks")}>
+                            <table className="pw-table pw-table-assigned">
+                              <thead><tr><th>{tr("Assigned By")}</th><th>{tr("Category")}</th><th>{tr("Task Title")}</th><th>{tr("Task Time")}</th><th>{tr("Due Date")}</th><th>{tr("Status")}</th></tr></thead>
+                              <tbody>
+                                {pendingAssigned.map((t) => (
+                                  <tr key={t._id}>
+                                    <td title={t.assignedBy}>{t.assignedBy || "—"}</td>
+                                    <td title={t.type}>{t.type ? tr(t.type) : "—"}</td>
+                                    <td title={t.title}>{t.title}</td>
+                                    <td>{taskTimeCell(t.taskTime)}</td>
+                                    <td>{t.category === "Primary" ? "—" : (t.dueDate ? String(t.dueDate).split("T")[0] : "—")}</td>
+                                    <td>{tr(t.status)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
                         </div>
                       )}
                     </div>

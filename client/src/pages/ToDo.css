@@ -302,22 +302,43 @@
 .pw-table tbody tr:hover { background: #faf5e8; }
 .pw-table tbody tr:last-child td { border-bottom: none; }
 
+/* Each table scrolls sideways inside its own box (swipe on touch screens,
+   scrollbar / shift+wheel / trackpad on desktop), so its columns keep
+   enough room and nothing is hidden. Only this box scrolls horizontally --
+   the modal keeps its width and its normal vertical scroll. */
+.pw-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  border-radius: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #e4d9c2 transparent;
+}
+.pw-table-scroll:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.pw-table-scroll::-webkit-scrollbar { height: 6px; }
+.pw-table-scroll::-webkit-scrollbar-thumb { background: #e4d9c2; border-radius: 6px; }
+
 /* Personal Tasks: Category, Task Title, Due Date, Status */
-.pw-table-personal th:nth-child(1), .pw-table-personal td:nth-child(1) { width: 28%; }
+.pw-table-personal { min-width: 480px; }
+.pw-table-personal th:nth-child(1), .pw-table-personal td:nth-child(1) { width: 26%; }
 .pw-table-personal th:nth-child(2), .pw-table-personal td:nth-child(2) { width: 40%; }
-.pw-table-personal th:nth-child(3), .pw-table-personal td:nth-child(3) { width: 16%; }
+.pw-table-personal th:nth-child(3), .pw-table-personal td:nth-child(3) { width: 18%; }
 .pw-table-personal th:nth-child(4), .pw-table-personal td:nth-child(4) { width: 16%; }
 
-/* Assigned Tasks: Assigned By, Category, Task Title, Due Date, Status */
-.pw-table-assigned th:nth-child(1), .pw-table-assigned td:nth-child(1) { width: 22%; }
-.pw-table-assigned th:nth-child(2), .pw-table-assigned td:nth-child(2) { width: 22%; }
-.pw-table-assigned th:nth-child(3), .pw-table-assigned td:nth-child(3) { width: 30%; }
+/* Assigned Tasks: Assigned By, Category, Task Title, Task Time, Due Date, Status */
+.pw-table-assigned { min-width: 680px; }
+.pw-table-assigned th:nth-child(1), .pw-table-assigned td:nth-child(1) { width: 17%; }
+.pw-table-assigned th:nth-child(2), .pw-table-assigned td:nth-child(2) { width: 17%; }
+.pw-table-assigned th:nth-child(3), .pw-table-assigned td:nth-child(3) { width: 27%; }
 .pw-table-assigned th:nth-child(4), .pw-table-assigned td:nth-child(4) { width: 13%; }
-.pw-table-assigned th:nth-child(5), .pw-table-assigned td:nth-child(5) { width: 13%; }
+.pw-table-assigned th:nth-child(5), .pw-table-assigned td:nth-child(5) { width: 14%; }
+.pw-table-assigned th:nth-child(6), .pw-table-assigned td:nth-child(6) { width: 12%; }
 
-/* Mobile — drop to a smaller, single-column-friendly layout by shrinking
-   font and letting the modal's own horizontal scroll (if any) take over
-   rather than wrapping text mid-row */
+/* Mobile -- slightly smaller text and padding; the tables keep their
+   minimum width and scroll sideways inside their own box. */
 @media (max-width: 480px) {
   .pw-table { font-size: 11px; }
   .pw-table th, .pw-table td { padding: 5px 6px; }
