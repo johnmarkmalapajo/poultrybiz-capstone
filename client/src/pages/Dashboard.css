@@ -441,6 +441,14 @@
 .card-empty  { color: #aaa; font-size: 12px; padding: 8px 0; }
 .alert-empty { color: #aaa; font-size: 13px; }
 
+.todo-task-error {
+  margin: 0 0 8px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--red, #d94f4f);
+}
+
 /* See All link (To-Do + Alert cards) */
 .dash-see-all{display:inline-flex;align-items:center;gap:4px;margin-top:10px;background:none;border:none;color:var(--gold-dark);font-family:var(--font-head);font-weight:600;font-size:12.5px;cursor:pointer;padding:4px 0;transition:color .2s}
 .dash-see-all:hover{color:var(--gold);text-decoration:underline}

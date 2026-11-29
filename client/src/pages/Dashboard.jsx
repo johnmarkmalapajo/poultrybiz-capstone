@@ -572,21 +572,34 @@ function Dashboard() {
   // task's own occurrence, not from the task definition) with their
   // personal todos; the Owner Dashboard's To Do visibility is unchanged --
   // it only ever showed the Owner's own personal todos, same as before.
+  //
+  // Only tasks that are not yet Completed are included here -- this is the
+  // same persisted `status` field the actual To Do module's Pending /
+  // Completed / Overdue tabs read (see AdminTodo/FarmerTodo), so a task
+  // completed from either the Dashboard or the To Do module disappears from
+  // this widget everywhere, on the very next cache refresh, with no
+  // separate Dashboard-only record or query. An Overdue task (raw status
+  // "Overdue", or a Pending personal task whose due date already passed)
+  // still counts as not-completed and stays visible here.
   const buildDashboardTasks = () => {
     const personal = getCachedPersonalTodos()
-      .filter((t) => !t.archived)
+      .filter((t) => !t.archived && t.status !== "Completed")
       .map((t) => ({ _id: t._id, title: t.title, dueDate: t.dueDate, taskTime: t.taskTime, status: t.status, kind: "personal", raw: t }));
 
     if (!isFarmer) return personal;
 
-    const primary = getCachedPrimaryTasks().map((t) => ({
-      _id: t._id, title: t.title, dueDate: null, taskTime: t.taskTime,
-      status: t.occurrence?.status || "Pending", kind: "primary", task: t, occurrence: t.occurrence,
-    }));
-    const secondary = getCachedSecondaryTasks().map((t) => ({
-      _id: t._id, title: t.title, dueDate: t.dueDate, taskTime: t.taskTime,
-      status: t.occurrence?.status || "Pending", kind: "secondary", task: t, occurrence: t.occurrence,
-    }));
+    const primary = getCachedPrimaryTasks()
+      .filter((t) => (t.occurrence?.status || "Pending") !== "Completed")
+      .map((t) => ({
+        _id: t._id, title: t.title, dueDate: null, taskTime: t.taskTime,
+        status: t.occurrence?.status || "Pending", kind: "primary", task: t, occurrence: t.occurrence,
+      }));
+    const secondary = getCachedSecondaryTasks()
+      .filter((t) => (t.occurrence?.status || "Pending") !== "Completed")
+      .map((t) => ({
+        _id: t._id, title: t.title, dueDate: t.dueDate, taskTime: t.taskTime,
+        status: t.occurrence?.status || "Pending", kind: "secondary", task: t, occurrence: t.occurrence,
+      }));
 
     // Primary/Secondary first so a Farmer's assigned work is front and
     // center, personal todos after.
@@ -622,9 +635,20 @@ function Dashboard() {
 
   const [confirmComplete, setConfirmComplete] = useState(null);
   const [proofTarget, setProofTarget] = useState(null); // { task, occurrence }
+  const [taskError, setTaskError] = useState("");
 
+  // Nothing here is applied until the request actually succeeds -- the row
+  // only disappears once `updatePersonalTodoById` has updated the real
+  // record and refreshed the shared cache (which also re-renders the To Do
+  // module, if it's mounted). On failure the task's status was never
+  // touched, so there's nothing to roll back -- we just surface the error.
   const doToggle = async (t) => {
-    await updatePersonalTodoById(t._id, { status: t.status === "Completed" ? "Pending" : "Completed" }, todoUser.userId);
+    setTaskError("");
+    try {
+      await updatePersonalTodoById(t._id, { status: t.status === "Completed" ? "Pending" : "Completed" }, todoUser.userId);
+    } catch (err) {
+      setTaskError(tr(err?.message || "Couldn't update this task. Please try again."));
+    }
   };
 
   // Clicking Done opens the exact same required Proof of Completion modal
@@ -893,6 +917,7 @@ function Dashboard() {
 
           <div className="todo-card">
             <h3 className="todo-title">{tr("To Do")}</h3>
+            {taskError && <p className="todo-task-error">{taskError}</p>}
             <div className="todo-header-row">
               <span /><span>{tr("Due Date")}</span><span>{tr("Task")}</span>
             </div>
