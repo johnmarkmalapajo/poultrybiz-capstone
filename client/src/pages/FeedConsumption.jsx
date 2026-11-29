@@ -22,7 +22,7 @@ import ArchiveConfirmModal from "../components/ArchiveConfirmModal";
 import { listFeedConsumption } from "../api/feedConsumption";
 import { listFlocks } from "../api/flockProfile";
 import { getFarmInfo } from "../api/profile";
-import { useTableSort, sortIndicator } from "../hooks/useTableSort";
+import { useTableSort, sortIndicator, sortBatchIds } from "../hooks/useTableSort";
 import { usePagination } from "../hooks/usePagination";
 import TablePagination, { TableSection, TableScroll } from "../components/TablePagination";
 import { feedQuantityToKg, entryBatchIds, batchShareKg } from "../hooks/useFeedStock";
@@ -390,9 +390,7 @@ export default function FeedConsumption() {
   ];
 
   // Every batch on any entry (a multi-batch entry lists all of its batches).
-  const batchOptions = uniq(
-    records.flatMap(entryBatchIds)
-  ).sort();
+  const batchOptions = sortBatchIds(records.flatMap(entryBatchIds), flocks);
 
   const yearOptions = uniq(
     records.map((r) => { const d = new Date(r.date || ""); return isNaN(d) ? null : String(d.getFullYear()); })

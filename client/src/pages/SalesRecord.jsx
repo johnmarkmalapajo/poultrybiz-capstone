@@ -17,6 +17,7 @@ import { useTableSort, sortIndicator } from "../hooks/useTableSort";
 import { usePagination } from "../hooks/usePagination";
 import TablePagination, { TableSection, TableScroll } from "../components/TablePagination";
 import { useLanguage } from "../i18n/LanguageContext";
+import { ViewTextCell } from "../components/ArchiveConfirmModal";
 
 const summarizeSizes = (items) => {
   if (!items || !items.length) return "—";
@@ -564,7 +565,7 @@ export default function SalesRecord() {
                       <td>{summarizeSizes(r.items)}</td>
                       <td>{formatEggs(r.totalEggs)}</td>
                       <td className="sr-total">{formatPeso(r.grandTotal)}</td>
-                      <td className="sr-notes">{r.remarks || "—"}</td>
+                      <td className="sr-notes"><ViewTextCell text={r.remarks} title={`${tr("Sales Record")} — ${saleIdMap.get(r._id) || r.saleId || ""}`} details={[{ label: "Sale ID", value: saleIdMap.get(r._id) || r.saleId }, { label: "Date of Sale", value: r.dateOfSale ? new Date(r.dateOfSale).toISOString().split("T")[0] : "" }, { label: "Buyer", value: r.buyer }]} /></td>
                       <td>
                         <div className="sr-action-buttons">
                           {canEdit && (

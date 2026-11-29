@@ -11,6 +11,27 @@
   padding: 0;
 }
 
+:root {
+  --pb-placeholder: #8a8378;
+  --pb-input-text: #2d2d2d;
+}
+
+::placeholder {
+  color: var(--pb-placeholder);
+  opacity: 1;
+}
+
+select:has(option[value=""]:checked) {
+  color: var(--pb-placeholder) !important;
+}
+select:has(option[value=""]:checked) option:not([value=""]),
+select:has(option[value=""]:checked) optgroup {
+  color: var(--pb-input-text);
+}
+select option[value=""] {
+  color: var(--pb-placeholder);
+}
+
 html,
 body {
   width: 100%;

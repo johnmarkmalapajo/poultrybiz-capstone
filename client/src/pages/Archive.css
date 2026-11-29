@@ -89,7 +89,7 @@
 }
 
 .arc-search-box input::placeholder {
-  color: var(--text-muted);
+  color: var(--pb-placeholder);
 }
 
 .arc-toolbar-btn {

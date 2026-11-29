@@ -12,7 +12,7 @@ import { getFarmInfo } from "../api/profile";
 import { listFlocks, archiveFlock, updateFlockStatus } from "../api/flockProfile";
 import { listBreeds } from "../api/breed";
 import "./Flockprofile.css";
-import { useTableSort, sortIndicator } from "../hooks/useTableSort";
+import { useTableSort, sortIndicator, sortBatchIds } from "../hooks/useTableSort";
 import { usePagination, useRecordFocus } from "../hooks/usePagination";
 import TablePagination, { TableSection, TableScroll } from "../components/TablePagination";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -148,7 +148,7 @@ export default function FlockProfile() {
     (filterApplied && filters.breed !== "All" ? 1 : 0) +
     (filterApplied && filters.status !== "All" ? 1 : 0);
 
-  const batchOptions = [...new Set(flocks.map((f) => f.batchId).filter(Boolean))];
+  const batchOptions = sortBatchIds(flocks.map((f) => f.batchId), flocks);
 
   const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 

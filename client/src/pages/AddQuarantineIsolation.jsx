@@ -13,6 +13,7 @@ import { createQuarantineRecord, listQuarantineRecords } from "../api/quarantine
 import { listFlocks } from "../api/flockProfile";
 import { listHealthOptions } from "../api/healthOptions";
 import { useLanguage } from "../i18n/LanguageContext";
+import { sortBatchIds } from "../hooks/useTableSort";
 
 const NEW_VALUE = "__new__";
 const backRoute = "/records/quarantine?tab=isolation";
@@ -76,15 +77,13 @@ export default function AddQuarantineIsolation() {
       .catch(() => setSymptomOptions([]));
   }, []);
 
-  const batchOptions = [
-    ...new Set(
-      flocks
-        .filter((f) => f.status !== "Culled")
-        .map((f) => f.batchId)
-        .filter(Boolean)
-        .filter((id) => !ongoingQuarantineBatches.includes(id))
-    ),
-  ];
+  const batchOptions = sortBatchIds(
+    flocks
+      .filter((f) => f.status !== "Culled")
+      .map((f) => f.batchId)
+      .filter((id) => !ongoingQuarantineBatches.includes(id)),
+    flocks
+  );
 
   const today = phToday();
   const selectedFlock = flocks.find((f) => f.batchId === formData.batchId);

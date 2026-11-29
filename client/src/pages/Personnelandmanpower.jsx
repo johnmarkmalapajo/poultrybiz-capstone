@@ -13,7 +13,7 @@ import { getFarmInfo } from "../api/profile";
 import "./Personnelandmanpower.css";
 import { archiveRow } from "../archiveRow";
 import { useArchiveConfirm } from "../hooks/useArchiveConfirm";
-import ArchiveConfirmModal from "../components/ArchiveConfirmModal";
+import ArchiveConfirmModal, { ViewTextCell } from "../components/ArchiveConfirmModal";
 import { listPersonnel, getAttendanceQr } from "../api/personnelManpower";
 import { useTableSort, sortIndicator } from "../hooks/useTableSort";
 import { usePagination } from "../hooks/usePagination";
@@ -538,7 +538,7 @@ export default function PersonnelManpower() {
                       <td>{getContact(r)}</td>
                       <td>{getDisplayPosition(r)}</td>
                       <td>{statusBadge(getStatus(r))}</td>
-                      <td>{getRemarks(r)}</td>
+                      <td><ViewTextCell text={r.remarks || r.notes} title={`${tr("Remarks")} — ${getName(r)}`} details={[{ label: "Full Name", value: getName(r) }, { label: "Position", value: getDisplayPosition(r) }]} /></td>
                       <td>
                         <div className="pm-actions">
                           <button className="pm-btn-view" title={canViewRow(r) ? tr("View") : tr("You can only view your own record")} disabled={!canViewRow(r)} onClick={() => canViewRow(r) && navigate(`/personnel-visitors/personnel/view/${getId(r)}`)}><FiEye /></button>
@@ -587,7 +587,7 @@ export default function PersonnelManpower() {
                       <td>{getContact(r)}</td>
                       <td>{getDisplayPosition(r)}</td>
                       <td>{statusBadge(getStatus(r))}</td>
-                      <td>{getRemarks(r)}</td>
+                      <td><ViewTextCell text={r.remarks || r.notes} title={`${tr("Remarks")} — ${getName(r)}`} details={[{ label: "Full Name", value: getName(r) }, { label: "Position", value: getDisplayPosition(r) }]} /></td>
                       <td>
                         <div className="pm-actions">
                           <button className="pm-btn-view" title={canViewRow(r) ? tr("View") : tr("You can only view your own record")} disabled={!canViewRow(r)} onClick={() => canViewRow(r) && navigate(`/personnel-visitors/personnel/view/${getId(r)}`)}><FiEye /></button>

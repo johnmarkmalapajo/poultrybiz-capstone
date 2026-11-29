@@ -18,6 +18,147 @@ import {
   sackWeightHint,
 } from "../hooks/useFeedStock";
 import { useLanguage } from "../i18n/LanguageContext";
+import { listSuppliers, createSupplier } from "../api/supplier";
+import "../components/ArchiveConfirmModal.css";
+
+// ── Supplier dropdown (Feed Purchase) ─────────────────────────────────────
+// Lists the registered suppliers (the same Supplier records Flock Profile
+// uses, GET /api/v1/supplier) and offers "+ Add New Supplier", which opens
+// a small dialog, saves the supplier (POST /api/v1/supplier -- the server
+// never creates a duplicate, whatever the letter case or spacing) and
+// selects it. The expense keeps the supplier's name, as before. Shared by
+// Add Expense and Edit Expense.
+const NEW_SUPPLIER = "__new_supplier__";
+const cleanSupplierName = (v) => String(v ?? "").trim().replace(/\s+/g, " ");
+const sameSupplier = (a, b) => cleanSupplierName(a).toLowerCase() === cleanSupplierName(b).toLowerCase();
+
+export function SupplierSelect({ value, onChange, required = false }) {
+  const { t: tr } = useLanguage();
+  const [suppliers, setSuppliers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [addError, setAddError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    listSuppliers()
+      .then((d) => {
+        if (!active) return;
+        setSuppliers((d?.suppliers || []).map((x) => x.name).filter(Boolean));
+        setLoadError("");
+      })
+      .catch(() => { if (active) setLoadError(tr("Couldn't load suppliers.")); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reloadKey, tr]);
+
+  // A saved record whose supplier isn't (or is no longer) in the list keeps
+  // its value selectable.
+  const listed = value && !suppliers.some((n) => n === value) ? [value, ...suppliers] : suppliers;
+  const sorted = [...listed].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
+
+  const openAdd = () => { setNewName(""); setAddError(""); setNotice(""); setAdding(true); };
+  const closeAdd = () => { if (!saving) setAdding(false); };
+
+  const saveNew = async () => {
+    const name = cleanSupplierName(newName);
+    if (!name) { setAddError(tr("Supplier name is required.")); return; }
+    if (name.length > 100) { setAddError(tr("Supplier name cannot exceed 100 characters.")); return; }
+    const already = suppliers.find((n) => sameSupplier(n, name));
+    if (already) {
+      onChange(already);
+      setNotice(tr("This supplier already exists, so it was selected instead of being added again."));
+      setAdding(false);
+      return;
+    }
+    setSaving(true);
+    setAddError("");
+    try {
+      const res = await createSupplier(name);
+      const saved = res?.supplier?.name || name;
+      setSuppliers((prev) => (prev.some((n) => sameSupplier(n, saved)) ? prev : [...prev, saved]));
+      onChange(saved);
+      setNotice(res?.existing
+        ? tr("This supplier already exists, so it was selected instead of being added again.")
+        : tr("Supplier added and selected."));
+      setAdding(false);
+    } catch (err) {
+      setAddError(err?.message || tr("Couldn't save the supplier. Please try again."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <select
+        name="supplier"
+        value={value || ""}
+        onChange={(e) => {
+          setNotice("");
+          if (e.target.value === NEW_SUPPLIER) openAdd();
+          else onChange(e.target.value);
+        }}
+        disabled={loading}
+        required={required}
+        aria-busy={loading}
+      >
+        <option value="">{loading ? tr("Loading suppliers…") : tr("Select supplier")}</option>
+        {sorted.length > 0 && (
+          <optgroup label={tr("Registered suppliers")}>
+            {sorted.map((n) => <option key={n} value={n}>{n}</option>)}
+          </optgroup>
+        )}
+        <optgroup label={tr("Actions")}>
+          <option value={NEW_SUPPLIER}>{tr("+ Add New Supplier")}</option>
+        </optgroup>
+      </select>
+      {loadError && (
+        <small className="ae-supplier-error" role="alert">
+          {loadError}{" "}
+          <button type="button" className="ae-supplier-retry" onClick={() => { setLoading(true); setReloadKey((k) => k + 1); }}>{tr("Try again")}</button>
+        </small>
+      )}
+      {!loading && !loadError && sorted.length === 0 && (
+        <small>{tr("No suppliers yet. Choose + Add New Supplier to add one.")}</small>
+      )}
+      {notice && <small className="ae-supplier-notice" role="status">{notice}</small>}
+
+      {adding && (
+        <div className="pb-confirm-overlay" onClick={closeAdd}>
+          <div className="pb-confirm-modal ae-supplier-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="ae-supplier-title">
+            <h3 className="pb-confirm-title" id="ae-supplier-title">{tr("Add New Supplier")}</h3>
+            <p className="pb-confirm-message">{tr("It will be saved and listed in every Supplier dropdown.")}</p>
+            <input
+              type="text"
+              className="ae-supplier-input"
+              value={newName}
+              maxLength={100}
+              autoFocus
+              placeholder={tr("Enter supplier name")}
+              onChange={(e) => { setNewName(e.target.value); setAddError(""); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") { e.preventDefault(); saveNew(); }
+                if (e.key === "Escape") closeAdd();
+              }}
+              aria-invalid={Boolean(addError)}
+            />
+            {addError && <p className="ae-supplier-modal-error" role="alert">{addError}</p>}
+            <div className="pb-confirm-actions">
+              <button type="button" className="pb-confirm-cancel" onClick={closeAdd} disabled={saving}>{tr("Cancel")}</button>
+              <button type="button" className="pb-confirm-archive" onClick={saveNew} disabled={saving}>{saving ? tr("Saving…") : tr("Save Supplier")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
 
 const CATEGORIES = [
   "Feed Purchase",
@@ -327,7 +468,7 @@ export default function AddExpense() {
 
         if (!form.supplier.trim()) {
           throw new Error(
-            "Please enter the supplier name."
+            "Please select a supplier."
           );
         }
       }
@@ -803,12 +944,9 @@ export default function AddExpense() {
                   <span className="req">*</span>
                 </label>
 
-                <input
-                  type="text"
-                  name="supplier"
+                <SupplierSelect
                   value={form.supplier}
-                  onChange={handleChange}
-                  placeholder={tr("Enter supplier name")}
+                  onChange={(supplier) => setForm((prev) => ({ ...prev, supplier }))}
                   required
                 />
               </div>

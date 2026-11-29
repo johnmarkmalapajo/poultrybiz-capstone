@@ -1,4 +1,5 @@
 import "./Card.css"
+import { useLanguage } from "../i18n/LanguageContext"
 
 // ── Beautiful SVG Icons for each card ──
 export const Icons = {
@@ -127,9 +128,69 @@ export const Icons = {
   ),
 }
 
-function Card({ title, value, icon, iconBg }) {
+const STATUS_ICON = { normal: "✓", warning: "▲", critical: "!" }
+const ARROW = { up: "↑", down: "↓", flat: "→" }
+
+const num = (n) => (Number.isFinite(Number(n)) ? Number(n) : 0)
+
+const formatAmount = (n, unit) => {
+  const abs = Math.abs(num(n))
+  if (unit === "peso") return `₱${abs.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  if (unit === "pts") return `${abs.toFixed(2)} pts`
+  if (unit === "kg") return `${abs.toLocaleString("en-PH", { maximumFractionDigits: 2 })} kg`
+  return abs.toLocaleString("en-PH", { maximumFractionDigits: 2 })
+}
+
+const formatLevel = (n, unit) => (unit === "pts" ? `${num(n).toFixed(2)}%` : formatAmount(n, unit))
+
+const signed = (n, unit) => `${num(n) > 0 ? "+" : num(n) < 0 ? "−" : ""}${formatAmount(n, unit)}`
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const shortDay = (day) => {
+  const [, m, d] = String(day || "").split("-").map(Number)
+  return m && d ? `${MONTHS[m - 1]} ${d}` : ""
+}
+
+const periodText = (period, tr) => {
+  if (!period || period.kind === "yesterday") return tr("vs yesterday")
+  if (period.kind === "range") {
+    const [, sm, sd] = period.start.split("-").map(Number)
+    const [, em, ed] = period.end.split("-").map(Number)
+    const range = sm === em ? `${MONTHS[sm - 1]} ${sd}–${ed}` : `${shortDay(period.start)} – ${shortDay(period.end)}`
+    return `${tr("vs")} ${sd === ed && sm === em ? shortDay(period.start) : range}`
+  }
+  return `${tr("vs")} ${shortDay(period.day)}`
+}
+
+function KpiDelta({ comparison, tr }) {
+  if (!comparison) return null
+  if (!comparison.available) {
+    const text = comparison.reason === "noCurrent" ? tr(comparison.note || "No current data") : tr("No previous data")
+    return <span className="dash-card-delta tone-neutral" title={tr(comparison.note || "")}>{text}</span>
+  }
+  const { direction, diff, pct, unit, tone, today, yesterday, basis, period } = comparison
+  const label = periodText(period, tr)
+  const pctText = pct != null && Number.isFinite(Number(pct)) ? ` (${num(diff) > 0 ? "+" : "−"}${Math.abs(num(pct)).toFixed(1)}%)` : ""
+  const text = direction === "flat" ? `${tr("No change")} ${label}` : `${signed(diff, unit)}${pctText} ${label}`
+  const detail = `${tr("Now")}: ${formatLevel(today, unit)}${num(today) < 0 ? " " + tr("(loss)") : ""} · ${tr("Before")}: ${formatLevel(yesterday, unit)}${num(yesterday) < 0 ? " " + tr("(loss)") : ""}${basis ? ` · ${tr(basis)}` : ""}`
   return (
-    <div className="dash-card">
+    <span className={`dash-card-delta tone-${tone}`} title={detail} aria-label={`${text}. ${detail}`}>
+      <span className="dash-card-arrow" aria-hidden="true">{ARROW[direction]}</span>
+      {text}
+    </span>
+  )
+}
+
+function Card({ title, value, icon, iconBg, status, comparison }) {
+  const { t: tr } = useLanguage()
+  const level = status?.level && status.level !== "neutral" ? status.level : ""
+  const extraNote = comparison?.available && comparison.note
+    ? comparison.note
+    : status?.note && !level && status.note !== comparison?.note ? status.note : ""
+  const hasKpi = Boolean(status || comparison)
+
+  return (
+    <div className={`dash-card${level ? ` dash-card--${level}` : ""}${hasKpi ? " dash-card--kpi" : ""}`}>
       <div className="dash-card-icon" style={{ background: iconBg || "#fff8ec" }}>
         {typeof icon === "string" ? (
           <span className="dash-card-emoji">{icon}</span>
@@ -140,6 +201,18 @@ function Card({ title, value, icon, iconBg }) {
       <div className="dash-card-info">
         <h3 className="dash-card-value">{Number(value).toLocaleString()}</h3>
         <p className="dash-card-label">{title}</p>
+        {hasKpi && (
+          <div className="dash-card-kpi">
+            {level && (
+              <span className={`dash-card-status status-${level}`} title={tr(status.note || "")}>
+                <span className="dash-card-status-icon" aria-hidden="true">{STATUS_ICON[level]}</span>
+                {tr(status.label)}
+              </span>
+            )}
+            <KpiDelta comparison={comparison} tr={tr} />
+          </div>
+        )}
+        {hasKpi && extraNote && <span className="dash-card-note">{tr(extraNote)}</span>}
       </div>
     </div>
   )

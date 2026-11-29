@@ -12,9 +12,9 @@ import ExportMenu from "../components/ExportMenu";
 import { getFarmInfo } from "../api/profile";
 import "./HealthRecord.css";
 import { useArchiveConfirm } from "../hooks/useArchiveConfirm";
-import ArchiveConfirmModal from "../components/ArchiveConfirmModal";
+import ArchiveConfirmModal, { ViewTextCell } from "../components/ArchiveConfirmModal";
 import { listHealthRecords } from "../api/healthRecord";
-import { useTableSort, sortIndicator } from "../hooks/useTableSort";
+import { useTableSort, sortIndicator, sortBatchIds } from "../hooks/useTableSort";
 import { usePagination, useRecordFocus } from "../hooks/usePagination";
 import TablePagination, { TableSection, TableScroll } from "../components/TablePagination";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -185,7 +185,7 @@ export default function HealthRecord() {
 
   const activeSource = isDiagnosis ? diagnosisRecords : vaccinationRecords;
   const uniq = (vals) => [...new Set(vals.filter(Boolean))];
-  const batchOptions = uniq(activeSource.map((r) => r.batchId));
+  const batchOptions = sortBatchIds(activeSource.map((r) => r.batchId));
 
   const yearOptions = uniq(
     activeSource.map((r) => { const d = new Date(r.date); return isNaN(d) ? null : String(d.getFullYear()); })
@@ -261,13 +261,6 @@ export default function HealthRecord() {
     { key: "remarks", label: "Remarks" },
   ];
   const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("en-CA") : "—");
-  const renderRemarksCell = (record, text) => {
-    if (!text) return "—";
-    if (text.length <= 15) return text;
-    return (
-      <button type="button" className="hr-view-remarks-link" onClick={() => setViewRecord(record)}>{tr("View Remarks")}</button>
-    );
-  };
   const diagnosisReportRows = filteredDiagnosis.map((r) => ({
     date: fmtDate(r.date),
     diagnosisCode: r.diagnosisCode || "—",
@@ -553,7 +546,7 @@ export default function HealthRecord() {
                       <td>{r.treatmentApplied}</td>
                       <td className="hr-center">{r.numberMortality}</td>
                       <td>{r.nextSchedule ? String(r.nextSchedule).slice(0, 10) : "—"}</td>
-                      <td>{renderRemarksCell(r, r.remarks)}</td>
+                      <td><ViewTextCell text={r.remarks} onView={() => setViewRecord(r)} /></td>
                       <td>
                         <div className="hr-actions">
                           {canEdit && (
@@ -637,7 +630,7 @@ export default function HealthRecord() {
                       <td>{[r.dosage && r.dosageUnit ? `${r.dosage} ${r.dosageUnit}` : r.dosage, r.frequency].filter(Boolean).join(" — ") || "—"}</td>
                       <td>{r.administeredBy}</td>
                       <td>{r.nextSchedule ? String(r.nextSchedule).slice(0, 10) : "—"}</td>
-                      <td>{renderRemarksCell(r, r.remarks)}</td>
+                      <td><ViewTextCell text={r.remarks} onView={() => setViewRecord(r)} /></td>
                       <td>
                         <div className="hr-actions">
                           {canEdit && (
@@ -750,7 +743,7 @@ export default function HealthRecord() {
 
                   <div className="hr-view-col">
                     <h4 className="hr-view-col-title">{tr("Additional Information")}</h4>
-                    <div className="hr-view-kv"><small>{tr("Remarks")}</small><p>{viewRecord.remarks || "—"}</p></div>
+                    <div className="hr-view-kv"><small>{tr("Remarks")}</small><div className="pb-view-text-body">{viewRecord.remarks || "—"}</div></div>
                   </div>
                 </div>
               </>

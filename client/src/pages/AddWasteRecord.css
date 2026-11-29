@@ -110,7 +110,7 @@
 .awr-form-group small {
   font-family: var(--font-body);
   font-size: var(--fs-hint);
-  color: #bbb;
+  color: var(--pb-placeholder);
   line-height: 1.5;
 }
 
@@ -168,7 +168,7 @@
 }
 
 .awr-form-group input::placeholder,
-.awr-form-group textarea::placeholder { color: #bbb; }
+.awr-form-group textarea::placeholder { color: var(--pb-placeholder); }
 
 /* ==========================
    FORM ACTIONS
@@ -187,7 +187,7 @@
   margin: 0;
   font-family: var(--font-body);
   font-size: var(--fs-hint);
-  color: #bbb;
+  color: var(--pb-placeholder);
 }
 
 .awr-action-btns {

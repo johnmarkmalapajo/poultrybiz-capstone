@@ -15,6 +15,7 @@ import {
   batchFeedSuggestion,
 } from "../hooks/useFeedStock";
 import { useLanguage } from "../i18n/LanguageContext";
+import { sortBatchIds } from "../hooks/useTableSort";
 
 const FEED_TYPES = ["Grower Feed", "Layer Feed"];
 
@@ -186,14 +187,10 @@ export default function AddFeedConsumption() {
           (Array.isArray(json) ? json : []);
 
         // Batches that can receive feed: not archived and not culled.
-        const ids = [
-          ...new Set(
-            list
-              .filter((f) => !f.isArchived && f.status !== "Culled")
-              .map((f) => f.batchId)
-              .filter(Boolean)
-          ),
-        ];
+        const ids = sortBatchIds(
+          list.filter((f) => !f.isArchived && f.status !== "Culled").map((f) => f.batchId),
+          list
+        );
 
         setFlockList(list);
         setBatches(ids);

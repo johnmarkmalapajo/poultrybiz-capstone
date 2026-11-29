@@ -85,7 +85,7 @@
 }
 
 .al-search-box input::placeholder {
-  color: var(--text-muted);
+  color: var(--pb-placeholder);
 }
 
 .al-toolbar-btn {

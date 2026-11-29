@@ -17,10 +17,10 @@ import ExportMenu from "../components/ExportMenu";
 import { getFarmInfo } from "../api/profile";
 import "./EggRecord.css";
 import { useArchiveConfirm } from "../hooks/useArchiveConfirm";
-import ArchiveConfirmModal from "../components/ArchiveConfirmModal";
+import ArchiveConfirmModal, { ViewTextCell } from "../components/ArchiveConfirmModal";
 import { listEggRecords } from "../api/eggRecord";
 import { listFlocks } from "../api/flockProfile";
-import { useTableSort, sortIndicator } from "../hooks/useTableSort";
+import { useTableSort, sortIndicator, sortBatchIds } from "../hooks/useTableSort";
 import { usePagination, useRecordFocus } from "../hooks/usePagination";
 import TablePagination, { TableSection, TableScroll } from "../components/TablePagination";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -43,13 +43,6 @@ export default function EggRecord() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [viewRecord, setViewRecord] = useState(null);
-  const renderRemarksCell = (record, text) => {
-    if (!text) return "";
-    if (text.length <= 15) return text;
-    return (
-      <button type="button" className="egg-view-remarks-link" onClick={() => setViewRecord(record)}>{tr("View Remarks")}</button>
-    );
-  };
   const [farmInfo, setFarmInfo] = useState({ farmName: "", farmLocation: "", farmContact: "", farmEmail: "" });
   const [flocks, setFlocks] = useState([]);
 
@@ -116,7 +109,7 @@ export default function EggRecord() {
     (filterApplied && filters.reportScope === "byBreed" && filters.breed !== "All" ? 1 : 0);
 
   const uniq = (vals) => [...new Set(vals.filter(Boolean))];
-  const batchOptions = uniq(flocks.map((f) => f.batchId));
+  const batchOptions = sortBatchIds(flocks.map((f) => f.batchId), flocks);
   const breedOptions = uniq(flocks.map((f) => f.breed));
   const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const yearOptions = uniq(
@@ -738,7 +731,7 @@ export default function EggRecord() {
                     <td>{record.goodEggs}</td>
                     <td className="egg-total">{record.totalEggs}</td>
                     <td>{record.henDayPercent}%</td>
-                    <td>{renderRemarksCell(record, record.remarks)}</td>
+                    <td><ViewTextCell text={record.remarks} onView={() => setViewRecord(record)} /></td>
                     <td>
                       <div className="egg-action-buttons">
                         {canEdit && (
@@ -785,7 +778,7 @@ export default function EggRecord() {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 16px", margin: "12px 0" }}>
               <div><small>{tr("Batch ID")}</small><p style={{ margin: 0 }}>{viewRecord.batchId}</p></div>
               <div><small>{tr("Date")}</small><p style={{ margin: 0 }}>{viewRecord.collectionDate ? new Date(viewRecord.collectionDate).toLocaleDateString("en-CA") : "—"}</p></div>
-              <div style={{ gridColumn: "1 / -1" }}><small>{tr("Remarks")}</small><p style={{ margin: 0 }}>{viewRecord.remarks || "—"}</p></div>
+              <div style={{ gridColumn: "1 / -1" }}><small>{tr("Remarks")}</small><div className="pb-view-text-body">{viewRecord.remarks || "—"}</div></div>
             </div>
             <div className="pb-confirm-actions">
               <button className="pb-confirm-cancel" onClick={() => setViewRecord(null)}>{tr("Close")}</button>

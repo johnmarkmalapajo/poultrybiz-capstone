@@ -207,7 +207,7 @@
 
 .pb-sched-hint {
   font-size: 11px;
-  color: #bbb;
+  color: var(--pb-placeholder);
 }
 
 .pb-sched-error {

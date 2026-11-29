@@ -166,3 +166,66 @@
   .dash-card-label { font-size: var(--text-xs); }
 }
 
+
+.dash-card--kpi { align-items: flex-start; }
+.dash-card--kpi .dash-card-icon { margin-top: 2px; }
+
+.dash-card--normal { box-shadow: inset 4px 0 0 #2e9e6b; background: #f6fbf8; border-color: #cfe9dc; }
+.dash-card--warning { box-shadow: inset 4px 0 0 #E4AF1F; background: #FFFDF6; border-color: #F6CF55; }
+.dash-card--critical { box-shadow: inset 4px 0 0 #d94f4f; background: #fdf3f3; border-color: #f2c4c4; }
+.dash-card--normal:hover { box-shadow: inset 4px 0 0 #2e9e6b, 0 6px 24px rgba(0, 0, 0, 0.07); }
+.dash-card--warning:hover { box-shadow: inset 4px 0 0 #E4AF1F, 0 6px 24px rgba(0, 0, 0, 0.07); }
+.dash-card--critical:hover { box-shadow: inset 4px 0 0 #d94f4f, 0 6px 24px rgba(0, 0, 0, 0.07); }
+
+.dash-card-kpi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 4px;
+  max-width: 100%;
+}
+
+.dash-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: "Poppins", sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.dash-card-status-icon { font-size: 9px; line-height: 1; }
+.dash-card-status.status-normal { background: #e3f4ea; color: #1f7a50; }
+.dash-card-status.status-warning { background: #fdf0c8; color: #8a6300; }
+.dash-card-status.status-critical { background: #fbe0e0; color: #b23a3a; }
+
+.dash-card-delta {
+  display: block;
+  font-family: "Lato", sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  min-width: 0;
+}
+.dash-card-arrow { font-size: 12px; line-height: 1; margin-right: 3px; }
+.dash-card-delta.tone-good { color: #1f7a50; }
+.dash-card-delta.tone-bad { color: #b23a3a; }
+.dash-card-delta.tone-neutral { color: #8a8378; font-weight: 600; }
+
+.dash-card-note {
+  font-family: "Lato", sans-serif;
+  font-size: 10.5px;
+  color: #8a8378;
+  line-height: 1.35;
+}
+
+@media (max-width: 480px) {
+  .dash-card-delta { font-size: 10px; }
+  .dash-card-note { font-size: 9.5px; }
+  .dash-card-status { font-size: 8.5px; padding: 1px 6px; }
+}

@@ -27,6 +27,7 @@ import { formatTaskTime } from "../phDate";
 import "./EggRecord.css";
 import "./Dashboard.css";
 import "./ToDo.css";
+import { sortBatchIds } from "../hooks/useTableSort";
 
 const EGG_COLORS = ["#f5d76e","#f5a623","#f0a070","#d4a0e0","#a0c4f0","#70b8d4","#a0d4b0"];
 const EGG_LABELS = ["Large","Extra Large","Medium","Jumbo","Small","Peewee","Crack"];
@@ -62,6 +63,7 @@ function shapeData(d) {
     ...EMPTY,
     ...d,
     alerts:     Array.isArray(d.alerts) ? d.alerts : [],
+    kpis:       d.kpis && typeof d.kpis === "object" ? d.kpis : {},
     flock:      { ...EMPTY.flock,      ...(d.flock      || {}) },
     eggs:       { ...EMPTY.eggs,       ...(d.eggs       || {}) },
     financials: { ...EMPTY.financials, ...(d.financials || {}) },
@@ -500,14 +502,14 @@ function Dashboard() {
   const todoUser = getTodoUser({ id: "me", userId: "me", name: "You" });
 
   const ALL_CARDS = [
-    { title: "Current Flock Size",              value: data.flock?.currentFlockSize ?? 0, icon: Icons.flock,      iconBg: "#fff3e0", ownerOnly: false },
-    { title: "Sales Revenue",                   value: data.financials?.salesRevenue ?? 0, icon: Icons.revenue,   iconBg: "#fff8e1", ownerOnly: true },
-    { title: "Total Eggs Today",                value: data.eggs?.totalEggsToday ?? 0,     icon: Icons.eggs,      iconBg: "#fffde7", ownerOnly: false },
-    { title: "Total Expenses",                  value: data.financials?.totalExpenses ?? 0, icon: Icons.expenses, iconBg: "#fdecea", ownerOnly: true },
-    { title: "Entire Flock Productive Rate",    value: data.flock?.productiveRate ?? 0,    icon: Icons.productive, iconBg: "#f3e5f5", ownerOnly: false },
-    { title: "Net Profit / Loss",               value: data.financials?.netProfitLoss ?? 0, icon: Icons.profit,   iconBg: "#ede7f6", ownerOnly: true },
-    { title: "Mortality Rate (%)",              value: data.flock?.mortalityRate ?? 0,     icon: Icons.mortality,  iconBg: "#e8f5e9", ownerOnly: false },
-    { title: "Feed Stock (kg)",                 value: data.feed?.feedStockKg ?? 0,        icon: Icons.feed,       iconBg: "#fff8e1", ownerOnly: false },
+    { title: "Current Flock Size",              kpi: "currentFlockSize", value: data.flock?.currentFlockSize ?? 0, icon: Icons.flock,      iconBg: "#fff3e0", ownerOnly: false },
+    { title: "Sales Revenue",                   kpi: "salesRevenue", value: data.financials?.salesRevenue ?? 0, icon: Icons.revenue,   iconBg: "#fff8e1", ownerOnly: true },
+    { title: "Total Eggs Today",                kpi: "totalEggsToday", value: data.eggs?.totalEggsToday ?? 0,     icon: Icons.eggs,      iconBg: "#fffde7", ownerOnly: false },
+    { title: "Total Expenses",                  kpi: "totalExpenses", value: data.financials?.totalExpenses ?? 0, icon: Icons.expenses, iconBg: "#fdecea", ownerOnly: true },
+    { title: "Entire Flock Productive Rate",    kpi: "productiveRate", value: data.flock?.productiveRate ?? 0,    icon: Icons.productive, iconBg: "#f3e5f5", ownerOnly: false },
+    { title: "Net Profit / Loss",               kpi: "netProfitLoss", value: data.financials?.netProfitLoss ?? 0, icon: Icons.profit,   iconBg: "#ede7f6", ownerOnly: true },
+    { title: "Mortality Rate (%)",              kpi: "mortalityRate", value: data.flock?.mortalityRate ?? 0,     icon: Icons.mortality,  iconBg: "#e8f5e9", ownerOnly: false },
+    { title: "Feed Stock (kg)",                 kpi: "feedStockKg", value: data.feed?.feedStockKg ?? 0,        icon: Icons.feed,       iconBg: "#fff8e1", ownerOnly: false },
   ];
   const visibleCards = ALL_CARDS.filter((card) => !card.ownerOnly || canSeeFinancials);
 
@@ -677,10 +679,7 @@ function Dashboard() {
       .then((json) => {
         if (!active) return;
         const list = Array.isArray(json) ? json : json?.records || json?.flocks || json?.data || [];
-        setBatchOptions(
-          [...new Set(list.filter((f) => !f.isArchived).map((f) => f.batchId).filter(Boolean))]
-            .sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))
-        );
+        setBatchOptions(sortBatchIds(list.filter((f) => !f.isArchived).map((f) => f.batchId), list));
       })
       .catch(() => {
         if (active) setBatchOptions([]);
@@ -777,6 +776,8 @@ function Dashboard() {
                 value={card.value}
                 icon={card.icon}
                 iconBg={card.iconBg}
+                status={data.kpis?.[card.kpi]?.status}
+                comparison={data.kpis?.[card.kpi]?.comparison}
               />
             ))}
       </div>

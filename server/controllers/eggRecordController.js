@@ -20,6 +20,14 @@ const isFutureDate = (value) => {
 
 const isEligibleForEggRecord = (flock) => flock.status === "Active";
 
+
+function productionStatusForRate(henDayPercent) {
+  if (henDayPercent >= 95) return "Excellent";
+  if (henDayPercent >= 90) return "Good";
+  if (henDayPercent >= 80) return "Monitor";
+  return "Critical";
+}
+
 function computeEggStats(data, currentBirds) {
   const peewee = Number(data.peewee || 0);
   const small = Number(data.small || 0);
@@ -44,14 +52,7 @@ function computeEggStats(data, currentBirds) {
       ? Number(((totalEggs / currentBirds) * 100).toFixed(2))
       : 0;
 
-  let productionStatus = "Critical";
-
-  if (henDayPercent >= 95)
-    productionStatus = "Excellent";
-  else if (henDayPercent >= 90)
-    productionStatus = "Good";
-  else if (henDayPercent >= 80)
-    productionStatus = "Monitor";
+  const productionStatus = productionStatusForRate(henDayPercent);
 
   return {
     peewee,
@@ -617,3 +618,5 @@ exports.restoreEggRecord = async (req, res) => {
     });
   }
 };
+
+exports.productionStatusForRate = productionStatusForRate;

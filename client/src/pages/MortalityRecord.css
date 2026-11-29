@@ -495,7 +495,10 @@
   background: #faf9f7;
 }
 
-.mr-batch-badge {
+/* The Mortality ID uses the same ID badge as the Batch ID here and the
+   other ID columns across PoultryBiz (e.g. Sale ID, Batch ID). */
+.mr-batch-badge,
+.mr-id-badge {
   display: inline-block;
   padding: 3px 10px;
   background: var(--gold-light);

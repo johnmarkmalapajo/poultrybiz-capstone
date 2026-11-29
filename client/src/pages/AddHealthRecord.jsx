@@ -12,6 +12,7 @@ import { listHealthOptions } from "../api/healthOptions";
 import { listVeterinarians } from "../api/veterinarians";
 import { listPersonnel } from "../api/personnelManpower";
 import { useLanguage } from "../i18n/LanguageContext";
+import { sortBatchIds } from "../hooks/useTableSort";
 
 const ROUTES = ["Drinking Water", "Injection", "Spray", "Feed Mix"];
 const UNITS = ["mL", "mg", "g", "mg/kg", "mL/bird", "mL/L", "g/kg feed", "g/L"];
@@ -127,7 +128,7 @@ export default function AddHealthRecord() {
   const unitChoices = [...new Set([...UNITS, ...unitOptions])];
   const frequencyChoices = [...new Set([...FREQUENCIES, ...frequencyOptions])];
 
-  const batchOptions = [...new Set(flocks.map((f) => f.batchId).filter(Boolean))];
+  const batchOptions = sortBatchIds(flocks.map((f) => f.batchId), flocks);
   const ongoingQuarantineRecord = quarantineRecords.find((r) => r.batchId === formData.batchId);
   const isBatchInQuarantine = !!formData.batchId && !!ongoingQuarantineRecord;
   const existingQuarantineMedication = isBatchInQuarantine ? quarantineMedicationByBatch[formData.batchId] : null;

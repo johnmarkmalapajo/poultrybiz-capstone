@@ -13,10 +13,10 @@ import "./QuarantineandIsolation.css";
 import { archiveRow } from "../archiveRow";
 import { useArchiveConfirm } from "../hooks/useArchiveConfirm";
 import ArchiveConfirmModal from "../components/ArchiveConfirmModal";
-import { listQuarantineRecords, updateIsolationProgress, correctIsolationProgress, releaseQuarantineRecord } from "../api/quarantineIsolation";
+import { listQuarantineRecords, getQuarantineRecord, updateIsolationProgress, correctIsolationProgress, releaseQuarantineRecord } from "../api/quarantineIsolation";
 import { phToday, phDaysBetween } from "../phDate";
 import { getFarmInfo } from "../api/profile";
-import { useTableSort, sortIndicator } from "../hooks/useTableSort";
+import { useTableSort, sortIndicator, sortBatchIds } from "../hooks/useTableSort";
 import { usePagination, useRecordFocus } from "../hooks/usePagination";
 import TablePagination, { TableSection, TableScroll } from "../components/TablePagination";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -40,6 +40,9 @@ export default function QuarantineIsolation() {
   );
   const [farmInfo, setFarmInfo] = useState({ farmName: "", farmLocation: "", farmContact: "", farmEmail: "", farmLogo: "" });
   const [viewRecord, setViewRecord] = useState(null);
+  const [viewLoading, setViewLoading] = useState(false);
+  const [viewError, setViewError] = useState("");
+  const viewRequest = useRef(0);
 
   const [progressRecord, setProgressRecord] = useState(null);
   const [progressMode, setProgressMode] = useState("view");
@@ -96,6 +99,43 @@ export default function QuarantineIsolation() {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   })();
+
+  const openViewRecord = async (record) => {
+    const ticket = ++viewRequest.current;
+    setViewRecord(record);
+    setViewError("");
+    setViewLoading(true);
+    try {
+      const json = await getQuarantineRecord(record._id);
+      const fresh = json.record || json.data || json;
+      if (viewRequest.current === ticket && fresh && fresh._id) setViewRecord(fresh);
+    } catch {
+      if (viewRequest.current === ticket) setViewError(tr("Couldn't load the latest details. Showing the last loaded data."));
+    } finally {
+      if (viewRequest.current === ticket) setViewLoading(false);
+    }
+  };
+
+  const closeViewRecord = () => {
+    viewRequest.current += 1;
+    setViewRecord(null);
+    setViewLoading(false);
+    setViewError("");
+  };
+
+  useEffect(() => {
+    if (!viewRecord) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") closeViewRecord(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [viewRecord]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const formatSavedAt = (value) => {
+    if (!value) return "—";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Manila" });
+  };
 
   const openProgressModal = (record) => {
     setProgressRecord(record);
@@ -384,7 +424,7 @@ export default function QuarantineIsolation() {
 
   const activeSource = isQuarantine ? quarantineRecords : isolationRecords;
   const uniq = (vals) => [...new Set(vals.filter(Boolean))];
-  const batchOptions = uniq(activeSource.map((r) => r.batchId));
+  const batchOptions = sortBatchIds(activeSource.map((r) => r.batchId));
 
   const activeDateField = isQuarantine ? "dateAcquired" : "dateIsolated";
   const yearOptions = uniq(
@@ -967,7 +1007,7 @@ export default function QuarantineIsolation() {
                       </td>
                       <td>
                         <div className="qi-actions">
-                          <button className="qi-btn-edit" title={tr("View")} onClick={() => setViewRecord(r)}>
+                          <button className="qi-btn-edit" title={tr("View")} onClick={() => openViewRecord(r)}>
                             <FiEye />
                           </button>
                           {canEdit && (
@@ -1006,25 +1046,93 @@ export default function QuarantineIsolation() {
       <ArchiveConfirmModal pending={archivePending} onCancel={cancelArchive} onConfirm={confirmArchive} />
 
       {viewRecord && (
-        <div className="pb-confirm-overlay" onClick={() => setViewRecord(null)}>
-          <div className="pb-confirm-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480, textAlign: "left" }}>
-            <h3 className="pb-confirm-title">{tr("Isolation Record —")}{" "}{viewRecord.isolationId}</h3>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 16px", margin: "12px 0" }}>
-              <div><small>{tr("Isolation ID")}</small><p style={{ margin: 0 }}>{viewRecord.isolationId}</p></div>
-              <div><small>{tr("Batch ID")}</small><p style={{ margin: 0 }}>{viewRecord.batchId}</p></div>
-              <div><small>{tr("Date Isolated")}</small><p style={{ margin: 0 }}>{viewRecord.dateIsolated}</p></div>
-              <div><small>{tr("Number of Birds Isolated")}</small><p style={{ margin: 0 }}>{viewRecord.headCount}</p></div>
-              <div style={{ gridColumn: "1 / -1" }}><small>{tr("Symptoms/Reasons")}</small><p style={{ margin: 0 }}>{viewRecord.symptoms}</p></div>
-              <div style={{ gridColumn: "1 / -1" }}><small>{tr("Location")}</small><p style={{ margin: 0 }}>{viewRecord.location || "—"}</p></div>
-              <div style={{ gridColumn: "1 / -1" }}><small>{tr("Remarks")}</small><p style={{ margin: 0 }}>{viewRecord.remarks || "—"}</p></div>
-              <div><small>{tr("Recovered")}</small><p style={{ margin: 0 }}>{viewRecord.recovered ?? 0}</p></div>
-              <div><small>{tr("Deceased")}</small><p style={{ margin: 0 }}>{viewRecord.deceased ?? 0}</p></div>
-              <div><small>{tr("Remaining")}</small><p style={{ margin: 0 }}>{viewRecord.remaining ?? 0}</p></div>
-              <div><small>{tr("Date Completed")}</small><p style={{ margin: 0 }}>{viewRecord.dateCompleted || "—"}</p></div>
-              <div style={{ gridColumn: "1 / -1" }}><small>{tr("Status")}</small><p style={{ margin: 0 }}><span className={statusClass(viewRecord.currentStatus)}>{tr(viewRecord.currentStatus)}</span></p></div>
+        <div className="pb-confirm-overlay" onClick={closeViewRecord}>
+          <div
+            className="pb-confirm-modal qi-progress-modal qi-view-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="qi-view-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="pb-confirm-title" id="qi-view-title">{tr("Isolation Record —")}{" "}{viewRecord.isolationId || "—"}</h3>
+            {viewLoading && <p className="qi-progress-note">{tr("Loading the latest details…")}</p>}
+            {viewError && <div className="pb-error-banner">{viewError}</div>}
+
+            <div className="qi-progress-columns">
+              <div className="qi-progress-col">
+                <h4 className="qi-progress-col-title">{tr("Isolation Information")}</h4>
+                <div className="qi-progress-kv"><small>{tr("Isolation ID")}</small><p>{viewRecord.isolationId || "—"}</p></div>
+                <div className="qi-progress-kv"><small>{tr("Batch ID")}</small><p>{viewRecord.batchId || "—"}</p></div>
+                <div className="qi-progress-kv"><small>{tr("Date Isolated")}</small><p>{viewRecord.dateIsolated || "—"}</p></div>
+                <div className="qi-progress-kv"><small>{tr("Number of Birds Isolated")}</small><p>{viewRecord.headCount ?? 0}</p></div>
+                <div className="qi-progress-kv"><small>{tr("Status")}</small><p>{viewRecord.currentStatus ? <span className={statusClass(viewRecord.currentStatus)}>{tr(viewRecord.currentStatus)}</span> : "—"}</p></div>
+              </div>
+
+              <div className="qi-progress-col">
+                <h4 className="qi-progress-col-title">{tr("Current Progress")}</h4>
+                <div className="qi-progress-kv"><small>{tr("Recovered")}</small><p className="qi-progress-strong">{viewRecord.recovered ?? 0}</p></div>
+                <div className="qi-progress-kv"><small>{tr("Deceased")}</small><p className="qi-progress-strong">{viewRecord.deceased ?? 0}</p></div>
+                <div className="qi-progress-kv"><small>{tr("Remaining")}</small><p className="qi-progress-strong">{viewRecord.remaining ?? 0}</p></div>
+                <div className="qi-progress-kv"><small>{tr("Date Completed")}</small><p>{viewRecord.dateCompleted || "—"}</p></div>
+              </div>
+
+              <div className="qi-progress-col">
+                <h4 className="qi-progress-col-title">{tr("Record Details")}</h4>
+                <div className="qi-progress-kv"><small>{tr("Symptoms/Reasons")}</small><p className="qi-view-wrap">{viewRecord.symptoms || "—"}</p></div>
+                <div className="qi-progress-kv"><small>{tr("Location")}</small><p className="qi-view-wrap">{viewRecord.location || "—"}</p></div>
+                <div className="qi-progress-kv"><small>{tr("Date Added")}</small><p>{formatSavedAt(viewRecord.createdAt)}</p></div>
+                <div className="qi-progress-kv"><small>{tr("Last Updated")}</small><p>{formatSavedAt(viewRecord.updatedAt)}</p></div>
+              </div>
             </div>
-            <div className="pb-confirm-actions">
-              <button className="pb-confirm-cancel" onClick={() => setViewRecord(null)}>{tr("Close")}</button>
+
+            <div className="qi-view-section">
+              <h4 className="qi-progress-col-title">{tr("Remarks")}</h4>
+              <div className="pb-view-text-body">{viewRecord.remarks && String(viewRecord.remarks).trim() ? viewRecord.remarks : "—"}</div>
+              {viewRecord.remarksHistory?.some((h) => h.action === "Edited") && (
+                <div className="qi-view-remarks-history">
+                  {viewRecord.remarksHistory.map((h, i) => (
+                    <div className="qi-view-remarks-entry" key={h._id || i}>
+                      <small>
+                        {h.action === "Added" ? tr("Remarks when added") : tr("Remarks after edit")}
+                        {" · "}{formatSavedAt(h.savedAt)}{h.savedBy ? ` · ${h.savedBy}` : ""}
+                      </small>
+                      <p>{h.remarks && h.remarks.trim() ? h.remarks : "—"}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="qi-progress-history">
+              <h4 className="qi-progress-col-title">{tr("Previous Progress History")}</h4>
+              {viewRecord.progressUpdates?.length > 0 ? (
+                <div className="qi-progress-history-scroll">
+                  <table className="qi-progress-history-table">
+                    <thead>
+                      <tr>
+                        <th>{tr("Date")}</th>
+                        <th>{tr("Recovered")}</th>
+                        <th>{tr("Deceased")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {viewRecord.progressUpdates.map((u, i) => (
+                        <tr key={u._id || i}>
+                          <td>{u.date || "—"}</td>
+                          <td>{u.recoveredDelta ?? 0}</td>
+                          <td>{u.deceasedDelta ?? 0}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="qi-progress-note">{tr("No progress updates yet.")}</p>
+              )}
+            </div>
+
+            <div className="pb-confirm-actions qi-progress-footer">
+              <button type="button" className="pb-confirm-cancel" onClick={closeViewRecord} autoFocus>{tr("Close")}</button>
             </div>
           </div>
         </div>

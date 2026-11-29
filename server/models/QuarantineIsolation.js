@@ -139,6 +139,18 @@ const QuarantineIsolationSchema = new mongoose.Schema(
       trim: true,
     },
 
+    remarksHistory: {
+      type: [
+        {
+          action: { type: String, enum: ["Added", "Edited"], required: true },
+          remarks: { type: String, default: "", trim: true },
+          savedAt: { type: Date, default: Date.now },
+          savedBy: { type: String, default: "" },
+        },
+      ],
+      default: [],
+    },
+
     // Cumulative, incremented only through the progress-update endpoint
     // (updateIsolationProgress) — never replaced wholesale by a generic edit.
     recovered: {

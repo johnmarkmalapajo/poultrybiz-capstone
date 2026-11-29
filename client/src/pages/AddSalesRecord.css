@@ -144,7 +144,7 @@
 .asr-form-group small {
   font-family: var(--font-body);
   font-size: var(--fs-hint);
-  color: #bbb;
+  color: var(--pb-placeholder);
   line-height: 1.5;
 }
 

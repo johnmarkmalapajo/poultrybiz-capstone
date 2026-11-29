@@ -9,7 +9,7 @@ import ExportMenu from "../components/ExportMenu";
 import { useUser } from "../hooks/useUser";
 import "./Equipment.css";
 import { useArchiveConfirm } from "../hooks/useArchiveConfirm";
-import ArchiveConfirmModal from "../components/ArchiveConfirmModal";
+import ArchiveConfirmModal, { ViewTextCell } from "../components/ArchiveConfirmModal";
 import { listEquipment } from "../api/equipmentTools";
 import { getFarmInfo } from "../api/profile";
 import { useTableSort, sortIndicator } from "../hooks/useTableSort";
@@ -485,7 +485,7 @@ export default function Equipment() {
                     <td>{r.custodian}</td>
                     <td>{r.dateAcquired  ? new Date(r.dateAcquired).toISOString().split("T")[0]: ""}</td>
                     {canSeeFinancials && <td>{peso(r.cost)}</td>}
-                    <td>{r.remarks}</td>
+                    <td><ViewTextCell text={r.remarks} title={`${tr("Equipment")} — ${r.itemNo || ""}`} details={[{ label: "Item No.", value: r.itemNo }, { label: "Name", value: r.name }]} /></td>
                     <td>
                       <div className="eq-actions">
                         {canEdit && (

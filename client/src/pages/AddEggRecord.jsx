@@ -9,6 +9,7 @@ import "./AddEggRecord.css";
 import { createEggRecord, listEggRecords } from "../api/eggRecord";
 import { listFlocks } from "../api/flockProfile";
 import { useLanguage } from "../i18n/LanguageContext";
+import { sortBatchIds } from "../hooks/useTableSort";
 
 const SIZE_FIELDS = [
   { name: "peewee",     label: "Peewee" },
@@ -83,7 +84,7 @@ export default function AddEggRecord() {
       .filter((r) => (r.collectionDate || "").slice(0, 10) === formData.collectionDate)
       .map((r) => r.batchId)
   );
-  const allEligibleBatchIds = [...new Set(eligibleFlocks.map((f) => f.batchId).filter(Boolean))];
+  const allEligibleBatchIds = sortBatchIds(eligibleFlocks.map((f) => f.batchId), flocks);
   const batchOptions = allEligibleBatchIds.filter((id) => !recordedBatchIdsForDate.has(id));
 
   const num = (v) => parseInt(v, 10) || 0;

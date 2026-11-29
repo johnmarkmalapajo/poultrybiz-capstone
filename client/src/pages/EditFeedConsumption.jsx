@@ -11,6 +11,7 @@ import { listFlocks } from "../api/flockProfile";
 import { useFeedStock, resolveSackWeight, batchFeedSuggestion } from "../hooks/useFeedStock";
 import { useLanguage } from "../i18n/LanguageContext";
 import { BatchMultiSelect, AllocationHint } from "./AddFeedConsumption";
+import { sortBatchIds } from "../hooks/useTableSort";
 
 const FEED_TYPES = ["Grower Feed", "Layer Feed"];
 const QUANTITY_UNITS = ["sacks", "kg"];
@@ -72,14 +73,10 @@ export default function EditFeedConsumption() {
 
         // Batches that can receive feed: not archived and not culled.
         // (Batches already on this entry are always listed -- see below.)
-        const ids = [
-          ...new Set(
-            list
-              .filter((flock) => !flock.isArchived && flock.status !== "Culled")
-              .map((flock) => flock.batchId)
-              .filter(Boolean)
-          ),
-        ];
+        const ids = sortBatchIds(
+          list.filter((flock) => !flock.isArchived && flock.status !== "Culled").map((flock) => flock.batchId),
+          list
+        );
 
         setFlockList(list);
         setBatches(ids);
@@ -247,10 +244,7 @@ export default function EditFeedConsumption() {
 
   // Batches already on this entry stay selectable even if they were culled
   // or archived since.
-  const batchOptions = [
-    ...savedBatches.filter((id) => !batches.includes(id)),
-    ...batches,
-  ];
+  const batchOptions = sortBatchIds([...savedBatches, ...batches], flockList);
 
   const requestedKg =
     (Number(form.quantityConsumed) || 0) *

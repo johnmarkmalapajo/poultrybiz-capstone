@@ -25,6 +25,7 @@ import { usePagination, useRecordFocus } from "../hooks/usePagination";
 import TablePagination, { TableSection, TableScroll } from "../components/TablePagination";
 import { withDisplayStatus, TaskTimePicker } from "./AdminTodo";
 import { taskTimeCell } from "../phDate";
+import { ViewTextCell } from "../components/ArchiveConfirmModal";
 
 // Date Created is backend-generated and immutable -- this is only a
 // preview of what the Owner will see once the task actually saves (the
@@ -839,7 +840,7 @@ export default function ViewPersonnel() {
                             : "—"}
                         </td>
                         <td>{statusBadge(a.status || "—")}</td>
-                        <td>{a.remarks || "—"}</td>
+                        <td><ViewTextCell text={a.remarks} title={`${tr("Attendance")} — ${phDayOf(a.date) || ""}`} details={[{ label: "Date", value: phDayOf(a.date) }, { label: "Attendance", value: a.status ? tr(a.status) : "" }]} /></td>
                       </tr>
                     ))
                   )}

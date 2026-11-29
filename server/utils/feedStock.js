@@ -182,11 +182,12 @@ const computeFeedStock = async (feedType, { excludeConsumptionId = null } = {}) 
   return buildFeedStock(setting, inventoryRecords, consumptionRecords);
 };
 
-const getFeedStockSummary = async () => {
+const getFeedStockSummary = async ({ before = null } = {}) => {
+  const recordFilter = before ? { archived: false, date: { $lt: before } } : { archived: false };
   const [settingDocs, inventoryRecords, consumptionRecords] = await Promise.all([
     FeedStockSetting.find().lean(),
-    FeedInventory.find({ archived: false }).lean(),
-    FeedConsumption.find({ archived: false }).lean(),
+    FeedInventory.find(recordFilter).lean(),
+    FeedConsumption.find(recordFilter).lean(),
   ]);
 
   const feedTypes = new Map();

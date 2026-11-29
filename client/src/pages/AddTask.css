@@ -38,7 +38,7 @@
 .at-form-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .at-form-group label { font-family: var(--font-heading); font-size: var(--fs-base); font-weight: 600; color: #2d2d2d; }
 .at-req { color: var(--color-accent); }
-.at-form-group small { font-family: var(--font-body); font-size: var(--fs-hint); color: #bbb; line-height: 1.5; }
+.at-form-group small { font-family: var(--font-body); font-size: var(--fs-hint); color: var(--pb-placeholder); line-height: 1.5; }
 .at-char-count { text-align: right; }
 .at-full-width { grid-column: 1 / -1; }
 .at-form-group input,
@@ -52,9 +52,9 @@
 .at-form-group select:focus,
 .at-form-group textarea:focus { border-color: var(--color-accent); background: #fff; box-shadow: 0 0 0 4px var(--color-accent-glow); }
 .at-form-group input::placeholder,
-.at-form-group textarea::placeholder { color: #bbb; }
+.at-form-group textarea::placeholder { color: var(--pb-placeholder); }
 .at-form-actions { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 14px; padding-top: 4px; flex-wrap: wrap; }
-.at-req-note { margin: 0; font-family: var(--font-body); font-size: var(--fs-hint); color: #bbb; }
+.at-req-note { margin: 0; font-family: var(--font-body); font-size: var(--fs-hint); color: var(--pb-placeholder); }
 .at-action-btns { display: flex; margin-left: auto; gap: 12px; align-items: center; }
 .at-cancel-btn { display: flex; align-items: center; gap: 7px; padding: 12px 24px; border: 1.5px solid #ddd; background: #fff; border-radius: var(--radius-sm); font-family: var(--font-heading); font-size: var(--fs-base); font-weight: 600; color: #666; cursor: pointer; transition: border-color 0.2s, color 0.2s; }
 .at-cancel-btn:hover { border-color: #bbb; color: #333; }

@@ -10,10 +10,10 @@ import { useUser } from "../hooks/useUser";
 import ExportMenu from "../components/ExportMenu";
 import "./ManureandWasteRecord.css";
 import { useArchiveConfirm } from "../hooks/useArchiveConfirm";
-import ArchiveConfirmModal from "../components/ArchiveConfirmModal";
+import ArchiveConfirmModal, { ViewTextCell } from "../components/ArchiveConfirmModal";
 import { listWasteRecords, listManureRecords } from "../api/wasteManure";
 import { getFarmInfo } from "../api/profile";
-import { useTableSort, sortIndicator } from "../hooks/useTableSort";
+import { useTableSort, sortIndicator, sortBatchIds } from "../hooks/useTableSort";
 import { usePagination } from "../hooks/usePagination";
 import TablePagination, { TableSection, TableScroll } from "../components/TablePagination";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -201,7 +201,7 @@ export default function ManureWasteRecord() {
   const categoryOptions = isManure
     ? uniq(manureRecords.map((r) => r.methodOfHandling))
     : uniq(wasteRecords.map((r) => r.wasteType));
-  const batchOptions = uniq(manureRecords.map((r) => r.batchId));
+  const batchOptions = sortBatchIds(manureRecords.map((r) => r.batchId));
 
   const totalManure = filteredManure.length;
   const totalWaste = filteredWaste.length;
@@ -565,14 +565,14 @@ export default function ManureWasteRecord() {
                 ) : (
                   pageManure.map((r) => (
                     <tr key={r._id}>
-                      <td>{r.date ? new Date(r.date).toISOString().split("T")[0] : ""}</td>
+                      <td className="mwr-date-cell">{r.date ? new Date(r.date).toISOString().split("T")[0] : ""}</td>
                       <td><span className="mwr-batch-badge">{r.batchId}</span></td>
                       <td>{r.quantityCollected}</td>
                       <td>{r.methodOfHandling}</td>
                       <td>{r.storageLocation}</td>
                       <td>{r.endUse}</td>
                       <td>{r.personResponsible}</td>
-                      <td>{r.remarks || "—"}</td>
+                      <td><ViewTextCell text={r.remarks} title={`${tr("Manure Record")} — ${r.batchId || ""}`} details={[{ label: "Date", value: r.date ? new Date(r.date).toISOString().split("T")[0] : "" }, { label: "Batch ID", value: r.batchId }]} /></td>
                       <td>
                         <div className="mwr-actions">
                           {canEdit && (
@@ -640,12 +640,12 @@ export default function ManureWasteRecord() {
                 ) : (
                   pageWaste.map((r) => (
                     <tr key={r._id}>
-                      <td>{r.date ? new Date(r.date).toISOString().split("T")[0] : ""}</td>
+                      <td className="mwr-date-cell">{r.date ? new Date(r.date).toISOString().split("T")[0] : ""}</td>
                       <td>{r.wasteType}</td>
                       <td>{r.quantity}</td>
                       <td>{r.disposalMethod}</td>
                       <td>{r.personResponsible}</td>
-                      <td>{r.remarks || "—"}</td>
+                      <td><ViewTextCell text={r.remarks} title={`${tr("Waste Record")} — ${r.wasteType ? tr(r.wasteType) : ""}`} details={[{ label: "Date", value: r.date ? new Date(r.date).toISOString().split("T")[0] : "" }, { label: "Waste Type", value: r.wasteType ? tr(r.wasteType) : "" }]} /></td>
                       <td>
                         <div className="mwr-actions">
                           {canEdit && (

@@ -57,7 +57,7 @@
 .af-form-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .af-form-group label { font-family: var(--font-heading); font-size: var(--fs-base); font-weight: 600; color: #2d2d2d; }
 .af-req { color: var(--color-accent); }
-.af-form-group small { font-family: var(--font-body); font-size: var(--fs-hint); color: #bbb; line-height: 1.5; }
+.af-form-group small { font-family: var(--font-body); font-size: var(--fs-hint); color: var(--pb-placeholder); line-height: 1.5; }
 .af-full-width { grid-column: 1 / -1; }
 
 .af-inline-flex {
@@ -92,13 +92,13 @@
 .af-form-group select:focus,
 .af-form-group textarea:focus { border-color: var(--color-accent); background: #fff; box-shadow: 0 0 0 4px var(--color-accent-glow); }
 .af-form-group input::placeholder,
-.af-form-group textarea::placeholder { color: #bbb; }
+.af-form-group textarea::placeholder { color: var(--pb-placeholder); }
 .af-form-group input:disabled { background: #f5f5f5; color: #bbb; border-color: #eaeaea; cursor: not-allowed; }
 
 /* ============ FORM ACTIONS ============ */
 
 .af-form-actions { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 14px; padding-top: 4px; flex-wrap: wrap; }
-.af-req-note { margin: 0; font-family: var(--font-body); font-size: var(--fs-hint); color: #bbb; }
+.af-req-note { margin: 0; font-family: var(--font-body); font-size: var(--fs-hint); color: var(--pb-placeholder); }
 .af-action-btns { display: flex; margin-left: auto; gap: 12px; align-items: center; }
 
 .af-cancel-btn { display: flex; align-items: center; gap: 7px; padding: 12px 24px; border: 1.5px solid #ddd; background: #fff; border-radius: var(--radius-sm); font-family: var(--font-heading); font-size: var(--fs-base); font-weight: 600; color: #666; cursor: pointer; transition: border-color 0.2s, color 0.2s; }

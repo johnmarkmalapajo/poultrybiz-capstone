@@ -319,6 +319,15 @@
   vertical-align: middle;
 }
 
+/* Date (YYYY-MM-DD) always on one line and fully visible: the column keeps
+   room for the whole date; if the table gets wider than the page, the
+   wrapper (.mwr-table-wrapper, overflow-x: auto) scrolls sideways instead
+   of wrapping the date. */
+.mwr-table td.mwr-date-cell {
+  white-space: nowrap;
+  min-width: 108px;
+}
+
 .mwr-table tbody tr:last-child td {
   border-bottom: none;
 }

@@ -8,6 +8,7 @@ import "./EditEggRecord.css";
 import { getEggRecord, updateEggRecord, listEggRecords } from "../api/eggRecord";
 import { listFlocks } from "../api/flockProfile";
 import { useLanguage } from "../i18n/LanguageContext";
+import { sortBatchIds } from "../hooks/useTableSort";
 
 const SIZE_FIELDS = [
   { name: "peewee",     label: "Peewee" },
@@ -104,7 +105,8 @@ export default function EditEggRecord() {
   const selectedFlock = flocks.find((f) => f.batchId === formData.batchId);
 
   const eligibleFlocks = flocks.filter((f) => f.status === "Active" || f.batchId === originalBatchId);
-  const batchOptions = [...new Set(eligibleFlocks.map((f) => f.batchId).filter(Boolean))];
+  // The record's own batch stays selectable (in its place in the order).
+  const batchOptions = sortBatchIds([...eligibleFlocks.map((f) => f.batchId), formData.batchId], flocks);
 
   const num = (v) => parseInt(v, 10) || 0;
 
@@ -243,9 +245,6 @@ export default function EditEggRecord() {
               <label>{tr("Batch")}{" "}<span className="eer-req">*</span></label>
               <select name="batchId" value={formData.batchId} onChange={handleBatchChange} required>
                 <option value="">{tr("Select Batch")}</option>
-                {formData.batchId && !batchOptions.includes(formData.batchId) && (
-                  <option value={formData.batchId}>{formData.batchId}</option>
-                )}
                 {batchOptions.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
               </select>
               <small>{tr("Only Active batches are eligible for a new assignment.")}</small>

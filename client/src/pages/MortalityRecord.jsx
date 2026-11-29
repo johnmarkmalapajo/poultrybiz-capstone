@@ -11,10 +11,10 @@ import { useUser } from "../hooks/useUser";
 import "./MortalityRecord.css";
 import { archiveRow } from "../archiveRow";
 import { useArchiveConfirm } from "../hooks/useArchiveConfirm";
-import ArchiveConfirmModal from "../components/ArchiveConfirmModal";
+import ArchiveConfirmModal, { ViewTextCell } from "../components/ArchiveConfirmModal";
 import { listMortalityRecords } from "../api/mortalityRecord";
 import { getFarmInfo } from "../api/profile";
-import { useTableSort, sortIndicator } from "../hooks/useTableSort";
+import { useTableSort, sortIndicator, sortBatchIds } from "../hooks/useTableSort";
 import { usePagination, useRecordFocus } from "../hooks/usePagination";
 import TablePagination, { TableSection, TableScroll } from "../components/TablePagination";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -38,14 +38,6 @@ export default function MortalityRecord() {
   const [error, setError] = useState("");
   const [viewRecord, setViewRecord] = useState(null);
   const [farmInfo, setFarmInfo] = useState({ farmName: "", farmLocation: "", farmContact: "", farmEmail: "", farmLogo: "" });
-
-  const renderRemarksCell = (record, text) => {
-    if (!text) return "—";
-    if (text.length <= 15) return text;
-    return (
-      <button type="button" className="mr-view-remarks-link" onClick={() => setViewRecord(record)}>{tr("View Remarks")}</button>
-    );
-  };
 
   useEffect(() => {
     setLoading(true);
@@ -174,7 +166,7 @@ export default function MortalityRecord() {
     (filterApplied && filters.batchId !== "All" ? 1 : 0);
 
   const uniq = (vals) => [...new Set(vals.filter(Boolean))];
-  const batchOptions = uniq(records.map((r) => r.batchId));
+  const batchOptions = sortBatchIds(records.map((r) => r.batchId));
 
   const yearOptions = uniq([
     ...records.map((r) => { const p = dateParts(r.date); return p ? String(p.y) : null; }),
@@ -506,12 +498,12 @@ export default function MortalityRecord() {
               ) : (
                 pageRows.map((r) => (
                   <tr key={r._id} {...focus.rowProps(r._id)}>
-                    <td>{r.mortalityId || "—"}</td>
+                    <td>{r.mortalityId ? <span className="mr-id-badge">{r.mortalityId}</span> : "—"}</td>
                     <td>{r.date  ? new Date(r.date).toISOString().split("T")[0]: "—"}</td>
                     <td><span className="mr-batch-badge">{r.batchId}</span></td>
                     <td className="mr-mortality-count">{r.numberOfMortality}</td>
                     <td>{r.causeOfDeath}</td>
-                    <td>{renderRemarksCell(r, r.remarks)}</td>
+                    <td><ViewTextCell text={r.remarks} onView={() => setViewRecord(r)} /></td>
                     <td>
                       <div className="mr-actions">
           {canEdit && (
@@ -557,7 +549,7 @@ export default function MortalityRecord() {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 16px", margin: "12px 0" }}>
               <div><small>{tr("Batch ID")}</small><p style={{ margin: 0 }}>{viewRecord.batchId}</p></div>
               <div><small>{tr("Date")}</small><p style={{ margin: 0 }}>{viewRecord.date ? new Date(viewRecord.date).toLocaleDateString("en-CA") : "—"}</p></div>
-              <div style={{ gridColumn: "1 / -1" }}><small>{tr("Remarks")}</small><p style={{ margin: 0 }}>{viewRecord.remarks || "—"}</p></div>
+              <div style={{ gridColumn: "1 / -1" }}><small>{tr("Remarks")}</small><div className="pb-view-text-body">{viewRecord.remarks || "—"}</div></div>
             </div>
             <div className="pb-confirm-actions">
               <button className="pb-confirm-cancel" onClick={() => setViewRecord(null)}>{tr("Close")}</button>

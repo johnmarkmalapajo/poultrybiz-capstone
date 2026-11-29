@@ -1,3 +1,4 @@
+import { sortBatchIds } from "./hooks/useTableSort";
 const ONGOING_ISOLATION_STATUSES = ["", "In Isolation"];
 
 export const isOngoingIsolation = (record) =>
@@ -22,5 +23,6 @@ export function mortalityBatchOptions(flocks, quarantineRecords, keepBatchId = "
 
   if (keepBatchId) options.push(keepBatchId);
 
-  return [...new Set(options)];
+  // Same Batch ID order as every other selector (oldest -> newest).
+  return sortBatchIds(options, flocks);
 }

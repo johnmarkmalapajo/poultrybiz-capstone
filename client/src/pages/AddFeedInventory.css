@@ -38,7 +38,7 @@
 .afi-form-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .afi-form-group label { font-family: var(--font-heading); font-size: var(--fs-base); font-weight: 600; color: #2d2d2d; }
 .afi-req { color: var(--color-accent); }
-.afi-form-group small { font-family: var(--font-body); font-size: var(--fs-hint); color: #bbb; line-height: 1.5; }
+.afi-form-group small { font-family: var(--font-body); font-size: var(--fs-hint); color: var(--pb-placeholder); line-height: 1.5; }
 .afi-char-count { text-align: right; }
 .afi-full-width { grid-column: 1 / -1; }
 .afi-form-group input,
@@ -52,9 +52,9 @@
 .afi-form-group select:focus,
 .afi-form-group textarea:focus { border-color: var(--color-accent); background: #fff; box-shadow: 0 0 0 4px var(--color-accent-glow); }
 .afi-form-group input::placeholder,
-.afi-form-group textarea::placeholder { color: #bbb; }
+.afi-form-group textarea::placeholder { color: var(--pb-placeholder); }
 .afi-form-actions { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding-top: 4px; flex-wrap: wrap; }
-.afi-req-note { margin: 0; font-family: var(--font-body); font-size: var(--fs-hint); color: #bbb; }
+.afi-req-note { margin: 0; font-family: var(--font-body); font-size: var(--fs-hint); color: var(--pb-placeholder); }
 .afi-action-btns { display: flex; gap: 12px; align-items: center; }
 .afi-cancel-btn { display: flex; align-items: center; gap: 7px; padding: 12px 24px; border: 1.5px solid #ddd; background: #fff; border-radius: var(--radius-sm); font-family: var(--font-heading); font-size: var(--fs-base); font-weight: 600; color: #666; cursor: pointer; transition: border-color 0.2s, color 0.2s; }
 .afi-cancel-btn:hover { border-color: #bbb; color: #333; }

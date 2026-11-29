@@ -8,6 +8,19 @@ const { createAuditLog } = require("./auditController");
 const { createArchiveEntry } = require("./archiveController");
 const { checkNetLoss } = require("./salesRecordController");
 const Archive = require("../models/Archive");
+const { resolveSupplierName } = require("./supplierController");
+
+// Feed Purchase supplier: saved as the registered supplier's exact name
+// (same Supplier records as Flock Profile). A name typed with different
+// letter case or spacing resolves to the existing supplier; a name not yet
+// registered is added to the supplier list, so it appears in the dropdown.
+const applyFeedSupplier = async (body, category) => {
+  if (category !== "Feed Purchase" || !Object.prototype.hasOwnProperty.call(body, "supplier")) return null;
+  const name = await resolveSupplierName(body.supplier);
+  if (!name) return "Please select a supplier.";
+  body.supplier = name;
+  return null;
+};
 const {
   normalizeFeedKey,
   round2,
@@ -248,6 +261,11 @@ exports.createExpenseRecord = async (req, res) => {
 
     const { equipmentId, ...body } = req.body;
 
+    const supplierError = await applyFeedSupplier(body, body.category);
+    if (supplierError) {
+      return res.status(400).json({ success: false, message: supplierError });
+    }
+
     // An Equipment expense creates the linked Equipment record, which must
     // have a Serial ID.
     if (body.category === "Equipment") {
@@ -388,6 +406,15 @@ exports.updateExpenseRecord = async (req, res) => {
     }
 
     const { equipmentId, ...body } = req.body;
+
+    if (Object.prototype.hasOwnProperty.call(body, "supplier")) {
+      const category = body.category
+        ?? (await ExpenseRecord.findById(req.params.id).select("category").lean())?.category;
+      const supplierError = await applyFeedSupplier(body, category);
+      if (supplierError) {
+        return res.status(400).json({ success: false, message: supplierError });
+      }
+    }
 
     // Serial ID of an Equipment expense (synced to its Equipment record) can
     // never be cleared, including when a record is changed to Equipment.

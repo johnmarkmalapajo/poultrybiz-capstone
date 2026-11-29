@@ -110,7 +110,7 @@
 .aqi-form-group small {
   font-family: var(--font-body);
   font-size: var(--fs-hint);
-  color: #bbb;
+  color: var(--pb-placeholder);
   line-height: 1.5;
 }
 
@@ -168,7 +168,7 @@
 }
 
 .aqi-form-group input::placeholder,
-.aqi-form-group textarea::placeholder { color: #bbb; }
+.aqi-form-group textarea::placeholder { color: var(--pb-placeholder); }
 
 /* ==========================
    FORM ACTIONS
@@ -187,7 +187,7 @@
   margin: 0;
   font-family: var(--font-body);
   font-size: var(--fs-hint);
-  color: #bbb;
+  color: var(--pb-placeholder);
 }
 
 .aqi-action-btns {
@@ -290,7 +290,7 @@
 
 /* ── EXTRA: optional label, char row, status legend, half-width ── */
 .aqi-optional {
-  color: var(--text-muted, #a39e94);
+  color: var(--pb-placeholder);
   font-weight: 400;
   font-size: 12px;
 }

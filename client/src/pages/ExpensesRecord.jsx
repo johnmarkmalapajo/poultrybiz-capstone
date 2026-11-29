@@ -18,6 +18,7 @@ import { useTableSort, sortIndicator } from "../hooks/useTableSort";
 import { usePagination } from "../hooks/usePagination";
 import TablePagination, { TableSection, TableScroll } from "../components/TablePagination";
 import { useLanguage } from "../i18n/LanguageContext";
+import { ViewTextCell } from "../components/ArchiveConfirmModal";
 
 const CATEGORY_OPTIONS = [
   "Feed Purchase", "Medicine", "Utilities", "Labor",
@@ -609,7 +610,7 @@ export default function ExpensesRecord() {
                       <td>{tr(r.category)}</td>
                       <td className="er-amount">{formatPeso(r.amount)}</td>
                       <td>{r.receipt ? getReceiptLabel(r.category) : "—"}</td>
-                      <td>{r.remarks || "—"}</td>
+                      <td><ViewTextCell text={r.remarks} title={`${tr("Expense Record")} — ${tr(r.category)}`} details={[{ label: "Date", value: r.date ? new Date(r.date).toISOString().split("T")[0] : "" }, { label: "Category", value: tr(r.category) }, { label: "Amount", value: formatPeso(r.amount) }]} /></td>
                       <td>
                         <div className="er-action-buttons">
                           <button

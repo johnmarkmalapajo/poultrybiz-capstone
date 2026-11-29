@@ -9,6 +9,7 @@ import { listFlocks } from "../api/flockProfile";
 import { listHealthOptions } from "../api/healthOptions";
 import { useUser } from "../hooks/useUser";
 import { useLanguage } from "../i18n/LanguageContext";
+import { sortBatchIds } from "../hooks/useTableSort";
 
 const NEW_VALUE = "__new__";
 const METHOD_OPTIONS = ["Composting", "Drying", "Biogas", "Direct Application"];
@@ -55,9 +56,10 @@ export default function AddManureRecord() {
     }).catch(() => setEndUseOptions(END_USE_OPTIONS));
   }, []);
 
-  const batchOptions = [...new Set(
-    flocks.filter((f) => f.status !== "Culled").map((f) => f.batchId).filter(Boolean)
-  )];
+  const batchOptions = sortBatchIds(
+    flocks.filter((f) => f.status !== "Culled").map((f) => f.batchId),
+    flocks
+  );
 
   const personResponsible = user?.name || user?.fullName || "";
 

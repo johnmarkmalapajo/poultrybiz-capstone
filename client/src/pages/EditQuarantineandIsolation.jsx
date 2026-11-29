@@ -15,6 +15,7 @@ import {
 import { listFlocks } from "../api/flockProfile";
 import { listHealthOptions } from "../api/healthOptions";
 import { useLanguage } from "../i18n/LanguageContext";
+import { sortBatchIds } from "../hooks/useTableSort";
 
 const NEW_VALUE = "__new__";
 const backRoute = "/records/quarantine?tab=isolation";
@@ -60,7 +61,11 @@ export default function EditQuarantineIsolation() {
       .catch(() => setFlocks([]));
   }, []);
 
-  const batchOptions = [...new Set(flocks.filter((f) => f.status !== "Culled").map((f) => f.batchId).filter(Boolean))];
+  const batchOptions = sortBatchIds(flocks.filter((f) => f.status !== "Culled").map((f) => f.batchId), flocks);
+  // The record's own batch stays selectable, in its place in the order.
+  const batchChoices = formData.batchId && !batchOptions.includes(formData.batchId)
+    ? sortBatchIds([...batchOptions, formData.batchId], flocks)
+    : batchOptions;
   const selectedFlock = flocks.find((f) => f.batchId === formData.batchId);
   const headCountExceedsAvailable =
     selectedFlock != null && Number(formData.headCount) > selectedFlock.currentQuantity;
@@ -191,10 +196,7 @@ export default function EditQuarantineIsolation() {
             </label>
             <select name="batchId" value={formData.batchId} onChange={handleBatchChange} required>
               <option value="">{tr("Select batch ID")}</option>
-              {formData.batchId && !batchOptions.includes(formData.batchId) && (
-                <option value={formData.batchId}>{formData.batchId}</option>
-              )}
-              {batchOptions.map((opt) => (
+              {batchChoices.map((opt) => (
                 <option key={opt} value={opt}>{opt}</option>
               ))}
             </select>

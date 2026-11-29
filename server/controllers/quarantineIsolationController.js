@@ -195,6 +195,7 @@ exports.createQuarantineRecord = async (req, res) => {
         symptoms: resolvedSymptoms,
         location: location || "",
         remarks: remarks || "",
+        remarksHistory: [{ action: "Added", remarks: String(remarks || "").trim(), savedBy: req.user?.name || "" }],
         recovered: 0,
         deceased: 0,
         remaining: count,
@@ -372,6 +373,9 @@ exports.updateQuarantineRecord = async (req, res) => {
       existing.headCount = newCount;
       existing.symptoms = resolvedSymptoms;
       existing.location = location ?? existing.location;
+      if (remarks != null && String(remarks).trim() !== String(existing.remarks || "").trim()) {
+        existing.remarksHistory.push({ action: "Edited", remarks: String(remarks).trim(), savedBy: req.user?.name || "" });
+      }
       existing.remarks = remarks ?? existing.remarks;
       existing.remaining = Math.max(0, newCount - existing.recovered - existing.deceased);
 

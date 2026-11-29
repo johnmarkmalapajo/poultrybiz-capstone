@@ -11,6 +11,7 @@ import {
   sackWeightHint,
 } from "../hooks/useFeedStock";
 import { useLanguage } from "../i18n/LanguageContext";
+import { SupplierSelect } from "./AddExpense";
 
 const CATEGORIES = [
   "Feed Purchase", "Medicine", "Utilities", "Labor",
@@ -247,7 +248,7 @@ export default function EditExpense() {
     try {
       if (isFeedPurchase) {
         if (!form.supplier.trim()) {
-          throw new Error("Please enter the supplier name.");
+          throw new Error("Please select a supplier.");
         }
 
         const hasInvalidFeedSet = feedSets.some(
@@ -409,7 +410,11 @@ export default function EditExpense() {
             {isFeedPurchase && (
               <div className="ee-form-group">
                 <label>{tr("Supplier")}{" "}<span className="req">*</span></label>
-                <input type="text" name="supplier" value={form.supplier} onChange={handleChange} placeholder={tr("Enter supplier name")} required />
+                <SupplierSelect
+                  value={form.supplier}
+                  onChange={(supplier) => setForm((prev) => ({ ...prev, supplier }))}
+                  required
+                />
               </div>
             )}
 
