@@ -23,6 +23,7 @@ import {
   refreshMyTasksToday, getCachedPrimaryTasks, getCachedSecondaryTasks,
 } from "../todoStore";
 import ProofOfCompletionModal from "../components/ProofOfCompletionModal";
+import { formatTaskTime } from "../phDate";
 import "./EggRecord.css";
 import "./Dashboard.css";
 import "./ToDo.css";
@@ -40,11 +41,27 @@ const EMPTY = {
   equipment:  { operationalEquipment: 0, maintenanceDueEquipment: 0 },
 };
 
+// Production (Culling) and Mortality alerts computed on the server
+// (dashboard summary -> alerts). They stay on the Dashboard while their
+// condition is active, whether or not the notification was read.
+const FLOCK_ALERT_TITLES = new Set(["Culling Alert", "Culling Recommended", "Mortality Alert"]);
+
+function formatAlertDateTime(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-PH", {
+    timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric",
+    hour: "numeric", minute: "2-digit", hour12: true,
+  });
+}
+
 function shapeData(d) {
   if (!d || typeof d !== "object" || Array.isArray(d)) return EMPTY;
   return {
     ...EMPTY,
     ...d,
+    alerts:     Array.isArray(d.alerts) ? d.alerts : [],
     flock:      { ...EMPTY.flock,      ...(d.flock      || {}) },
     eggs:       { ...EMPTY.eggs,       ...(d.eggs       || {}) },
     financials: { ...EMPTY.financials, ...(d.financials || {}) },
@@ -518,7 +535,9 @@ function Dashboard() {
     const update = () => {
       const seen = new Set();
       const list = getCachedNotifs(role)
-        .filter((n) => !n.read && n.type === "alert")
+        // Culling / Mortality alerts are listed from the server's active
+        // alert list instead (read status never hides or resolves them).
+        .filter((n) => !n.read && n.type === "alert" && !FLOCK_ALERT_TITLES.has(n.title))
         .sort((a, b) => new Date(b.dateTime || 0) - new Date(a.dateTime || 0))
         .filter((n) => {
           const key = `${n.title}|${n.description || ""}`;
@@ -542,16 +561,16 @@ function Dashboard() {
   const buildDashboardTasks = () => {
     const personal = getCachedPersonalTodos()
       .filter((t) => !t.archived)
-      .map((t) => ({ _id: t._id, title: t.title, dueDate: t.dueDate, status: t.status, kind: "personal", raw: t }));
+      .map((t) => ({ _id: t._id, title: t.title, dueDate: t.dueDate, taskTime: t.taskTime, status: t.status, kind: "personal", raw: t }));
 
     if (!isFarmer) return personal;
 
     const primary = getCachedPrimaryTasks().map((t) => ({
-      _id: t._id, title: t.title, dueDate: null,
+      _id: t._id, title: t.title, dueDate: null, taskTime: t.taskTime,
       status: t.occurrence?.status || "Pending", kind: "primary", task: t, occurrence: t.occurrence,
     }));
     const secondary = getCachedSecondaryTasks().map((t) => ({
-      _id: t._id, title: t.title, dueDate: t.dueDate,
+      _id: t._id, title: t.title, dueDate: t.dueDate, taskTime: t.taskTime,
       status: t.occurrence?.status || "Pending", kind: "secondary", task: t, occurrence: t.occurrence,
     }));
 
@@ -699,6 +718,7 @@ function Dashboard() {
   }));
 
   const hasPieData = pieData.some((d) => d.value > 0);
+  const flockAlerts = Array.isArray(data.alerts) ? data.alerts : [];
 
   return (
     // Role badge beside the title: the signed-in account's own role, read
@@ -886,6 +906,7 @@ function Dashboard() {
                   </span>
                   <span className={`todo-task ${done ? "done" : ""}`}>
                     {t.title}
+                    {formatTaskTime(t.taskTime) && <span className="dash-task-time" title={tr("Task Time")}>{formatTaskTime(t.taskTime)}</span>}
                     {isAssigned && <span className={`poc-category-tag poc-${t.kind}`} style={{ marginLeft: 8 }}>{tr(t.kind === "primary" ? "Primary" : "Secondary")}</span>}
                   </span>
                 </div>
@@ -900,9 +921,34 @@ function Dashboard() {
 
           <div className="alert-card">
             <h3 className="alert-title">{tr("Alert")}</h3>
-            {alertsLoading ? (
+            {flockAlerts.map((a) => (
+              <div
+                className="alert-row flock-alert-row"
+                key={a.id}
+                onClick={() => navigate("/notifications")}
+                title={tr("Open Notifications")}
+              >
+                <span className={`alert-icon ${a.severity === "critical" ? "danger" : "warning"}`}>
+                  {a.severity === "critical" ? "🔺" : "🔶"}
+                </span>
+                <span className="alert-msg flock-alert-msg">
+                  <strong>{tr(a.type)}</strong>
+                  <span className="flock-alert-detail">
+                    {tr("Batch")} {a.batchId} · {tr(a.rateLabel)}: {a.rate}%
+                    {a.type === "Mortality Alert"
+                      ? ` (${a.totalMortality}/${a.initialPopulation})`
+                      : a.monitoringDay
+                        ? ` · ${tr("Monitoring Day")} ${a.monitoringDay}/5`
+                        : ""}
+                  </span>
+                  <span className="flock-alert-date">{formatAlertDateTime(a.generatedAt)}</span>
+                </span>
+              </div>
+            ))}
+            {alertsLoading && flockAlerts.length === 0 ? (
               <SkeletonRows count={2} />
-            ) : alerts.length === 0 ? (
+            ) : alertsLoading ? null : alerts.length === 0 ? (
+              flockAlerts.length > 0 ? null :
               <p className="alert-empty">{tr("No critical alerts at this time.")}</p>
             ) : alerts.slice(0, ALERT_LIMIT).map((a) => (
               <div className="alert-row" key={a.id}>

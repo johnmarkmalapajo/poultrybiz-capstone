@@ -7,6 +7,7 @@ import "./AddTask.css";
 import { createPersonnelTask } from "../api/personnelManpower";
 import { getPersonnel } from "../api/personnelManpower";
 import { useLanguage } from "../i18n/LanguageContext";
+import { TaskTimePicker } from "./AdminTodo";
 
 const STATUSES = ["Pending", "Completed"];
 
@@ -43,6 +44,7 @@ export default function AddTask() {
     work: "",
     assignedDate: today(),
     dueDate: "",
+    taskTime: "",
     status: "Pending",
     category: "",
     notes: "",
@@ -73,6 +75,10 @@ export default function AddTask() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (saving) return;
+    if (!formData.taskTime) {
+      setError(tr("Task Time is required. Select the hour, minute and AM/PM."));
+      return;
+    }
     if (window.__pbSaving) return;
     window.__pbSaving = true;
     setSaving(true); setError("");
@@ -84,6 +90,7 @@ export default function AddTask() {
   description: formData.notes,
   assignedDate: formData.assignedDate,
   dueDate: formData.dueDate,
+  taskTime: formData.taskTime,
   status: formData.status,
   remarks: "",
 });
@@ -157,6 +164,11 @@ export default function AddTask() {
             <div className="at-form-group">
               <label>{tr("Due Date")}{" "}<span className="at-req">*</span></label>
               <input type="date" name="dueDate" value={formData.dueDate} onChange={handleChange} required />
+            </div>
+
+            <div className="at-form-group">
+              <label>{tr("Task Time")}{" "}<span className="at-req">*</span></label>
+              <TaskTimePicker value={formData.taskTime} onChange={(taskTime) => { setFormData((prev) => ({ ...prev, taskTime })); setError(""); }} />
             </div>
           </div>
 

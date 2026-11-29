@@ -108,6 +108,13 @@ export const PATTERNS = [
   [/^Time Out recorded at (.+)\.$/, "Naitala ang Time Out nang $1."],
   [/^(.+) \((.+)\) recorded Time In at (.+)\.$/, "Naitala ang Time In ni $1 ($2) nang $3."],
   [/^(.+) recorded Time (In|Out) at (.+)\.$/, "Naitala ang Time $2 ni $1 nang $3."],
+  // Production (Culling) and Mortality alerts (server notificationController)
+  [/^Batch (.+) egg production rate dropped to (.+) on (\S+) \(at or below 60%\)\. The batch is under production monitoring from (\S+) to (\S+) \(Day 5\)\.$/,
+    "Bumaba sa $2 ang egg production rate ng Batch $1 noong $3 (60% pababa). Binabantayan ang produksyon ng batch mula $4 hanggang $5 (Day 5)."],
+  [/^Batch (.+) egg production rate stayed at or below 60% through Day 5 of monitoring \((.+) on (\S+)\)\. Culling is recommended\. Only the Owner can mark the batch as Culled in Flock Profile\.$/,
+    "Nanatiling 60% pababa ang egg production rate ng Batch $1 hanggang Day 5 ng pagbabantay ($2 noong $3). Inirerekomenda ang pag-cull. Ang Owner lang ang makapagmamarka sa batch bilang Culled sa Flock Profile."],
+  [/^Batch (.+) cumulative mortality rate reached (.+): (\d+) of (\d+) birds have died \(alert level 8%\)\.$/,
+    "Umabot sa $2 ang kabuuang mortality rate ng Batch $1: $3 sa $4 na ibon ang namatay (alert level 8%)."],
 ];
 
 export const translateByPattern = (text) => {

@@ -23,17 +23,8 @@ import { API_BASE } from "../api/client";
 import { FiImage, FiX, FiEye, FiFileText } from "react-icons/fi";
 import { usePagination, useRecordFocus } from "../hooks/usePagination";
 import TablePagination, { TableSection, TableScroll } from "../components/TablePagination";
-import { withDisplayStatus } from "./AdminTodo";
-
-// Estimated Duration is a distinct concept from Due Date: how long a task
-// is expected to take, not a deadline. Applies to every category.
-function formatEstimatedDuration(est) {
-  if (!est || est.value == null) return "—";
-  const unit = est.unit === "hours"
-    ? (est.value === 1 ? "hr" : "hrs")
-    : (est.value === 1 ? "min" : "mins");
-  return `${est.value} ${unit}`;
-}
+import { withDisplayStatus, TaskTimePicker } from "./AdminTodo";
+import { taskTimeCell } from "../phDate";
 
 // Date Created is backend-generated and immutable -- this is only a
 // preview of what the Owner will see once the task actually saves (the
@@ -107,7 +98,8 @@ const TASK_FILTER_STATUSES = ["Pending", "Completed", "Overdue"];
 // one for a Secondary task); a personal task through its own status.
 function taskDisplayStatus(t) {
   const completed = t.status === "Completed" || t.occurrenceStatus === "Completed";
-  return withDisplayStatus({ status: completed ? "Completed" : t.status, dueDate: t.dueDate }).displayStatus;
+  const status = completed ? "Completed" : t.occurrenceStatus === "Overdue" ? "Overdue" : t.status;
+  return withDisplayStatus({ status, dueDate: t.category === "Primary" ? null : t.dueDate }).displayStatus;
 }
 
 // Task History's "Date Completed" and "Submission Time" columns are both
@@ -226,9 +218,9 @@ export default function ViewPersonnel() {
   const [farmInfo, setFarmInfo] = useState({ farmName: "", farmLocation: "", farmLogo: "" });
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [taskForm, setTaskForm] = useState({
-    title: "", type: "", due: "", category: "Secondary",
-    estimatedDurationValue: "", estimatedDurationUnit: "minutes",
+    title: "", type: "", due: "", category: "Secondary", taskTime: "",
   });
+  const [taskFormKey, setTaskFormKey] = useState(0);
   const [savingTask, setSavingTask] = useState(false);
   const [taskFormError, setTaskFormError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -503,23 +495,25 @@ export default function ViewPersonnel() {
   const openTaskModal = () => {
     setTaskFormError("");
     setTaskForm({
-      title: "", type: myAccessibleCategories[0] || "", due: "", category: "Secondary",
-      estimatedDurationValue: "", estimatedDurationUnit: "minutes",
+      title: "", type: myAccessibleCategories[0] || "", due: "", category: "Secondary", taskTime: "",
     });
+    setTaskFormKey((k) => k + 1);
     setTaskModalOpen(true);
   };
   const saveTaskModal = async () => {
     if (!taskForm.title.trim()) return;
+    if (!taskForm.taskTime) {
+      setTaskFormError(tr("Task Time is required. Select the hour, minute and AM/PM."));
+      return;
+    }
     setSavingTask(true);
     setTaskFormError("");
-    // Estimated Duration applies to every category, including Primary.
-    const estimatedDuration = taskForm.estimatedDurationValue
-      ? { value: Number(taskForm.estimatedDurationValue), unit: taskForm.estimatedDurationUnit }
-      : null;
+    // Task Time applies to every category, including Primary.
+    const taskTime = taskForm.taskTime;
     try {
       if (isSelfRecord) {
         await addPersonalTodo(currentUser?.id, {
-          title: taskForm.title.trim(), type: taskForm.type, dueDate: taskForm.due, estimatedDuration,
+          title: taskForm.title.trim(), type: taskForm.type, dueDate: taskForm.due || null, taskTime,
         });
         refreshPersonalTasksForRecord();
       } else {
@@ -527,7 +521,7 @@ export default function ViewPersonnel() {
           title: taskForm.title.trim(),
           type: taskForm.type,
           category: taskForm.category,
-          estimatedDuration,
+          taskTime,
           // Due Date is never applicable to Primary tasks (perpetually
           // recurring); optional for Secondary.
           dueDate: taskForm.category === "Secondary" ? (taskForm.due || null) : null,
@@ -894,7 +888,7 @@ export default function ViewPersonnel() {
                         <th>{tr("Category")}</th>
                         <th>{tr("Task Title")}</th>
                         <th>{tr("Date Created")}</th>
-                        <th>{tr("Estimated Duration")}</th>
+                        <th>{tr("Task Time")}</th>
                         <th>{tr("Status")}</th>
                         {showTaskActionsColumn && <th>{tr("Actions")}</th>}
                       </tr>
@@ -908,7 +902,7 @@ export default function ViewPersonnel() {
                             <td>{t.type || t.module || "—"}</td>
                             <td>{t.title || t.work || t.task || "—"}</td>
                             <td>{(t.dateCreated || t.createdAt) ? String(t.dateCreated || t.createdAt).split("T")[0] : "—"}</td>
-                            <td>{formatEstimatedDuration(t.estimatedDuration)}</td>
+                            <td className="todo-task-time">{taskTimeCell(t.taskTime)}</td>
                             <td>
                               <div className="vp-status-stack">
                                 {taskStatusBadge(t)}
@@ -970,7 +964,7 @@ export default function ViewPersonnel() {
                         <th>{tr("Task Title")}</th>
                         <th>{tr("Date Created")}</th>
                         <th>{tr("Due Date")}</th>
-                        <th>{tr("Estimated Duration")}</th>
+                        <th>{tr("Task Time")}</th>
                         <th>{tr("Status")}</th>
                         {showTaskActionsColumn && <th>{tr("Actions")}</th>}
                       </tr>
@@ -985,7 +979,7 @@ export default function ViewPersonnel() {
                             <td>{t.title || t.work || t.task || "—"}</td>
                             <td>{(t.dateCreated || t.createdAt) ? String(t.dateCreated || t.createdAt).split("T")[0] : "—"}</td>
                             <td>{t.dueDate ? String(t.dueDate).split("T")[0] : "—"}</td>
-                            <td>{formatEstimatedDuration(t.estimatedDuration)}</td>
+                            <td className="todo-task-time">{taskTimeCell(t.taskTime)}</td>
                             <td>
                               <div className="vp-status-stack">
                                 {taskStatusBadge(t)}
@@ -1046,7 +1040,7 @@ export default function ViewPersonnel() {
                       <th>{tr("Task Title")}</th>
                       <th>{tr("Date Created")}</th>
                       <th>{tr("Due Date")}</th>
-                      <th>{tr("Estimated Duration")}</th>
+                      <th>{tr("Task Time")}</th>
                       <th>{tr("Status")}</th>
                       {isSelfRecord && <th>{tr("Actions")}</th>}
                     </tr>
@@ -1061,7 +1055,7 @@ export default function ViewPersonnel() {
                           <td>{t.title || "—"}</td>
                           <td>{(t.dateCreated || t.createdAt) ? String(t.dateCreated || t.createdAt).split("T")[0] : "—"}</td>
                           <td>{t.dueDate ? String(t.dueDate).split("T")[0] : "—"}</td>
-                          <td>{formatEstimatedDuration(t.estimatedDuration)}</td>
+                          <td className="todo-task-time">{taskTimeCell(t.taskTime)}</td>
                           <td>{taskStatusBadge(t)}</td>
                           {isSelfRecord && (
                             <td>
@@ -1275,35 +1269,16 @@ export default function ViewPersonnel() {
                   </div>
                 )}
 
-                {/* Estimated Duration -- how long the task is expected to
-                    take. Optional, applies to every category including
-                    Primary, and never auto-completes or expires a task. */}
+                {/* Task Time -- the exact time the task should be done
+                    (12-hour, AM/PM, Philippine time); the assigned person
+                    is reminded at this time. Required for every category. */}
                 <div className="todo-field">
-                  <label>{tr("Estimated Duration")}{" "}<span className="pw-hint">{tr("(optional)")}</span></label>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="any"
-                      style={{ flex: 1 }}
-                      value={taskForm.estimatedDurationValue}
-                      onChange={(e) => setTaskForm({ ...taskForm, estimatedDurationValue: e.target.value })}
-                      placeholder={tr("e.g. 30")}
-                    />
-                    <select
-                      style={{ flex: 1 }}
-                      value={taskForm.estimatedDurationUnit}
-                      onChange={(e) => setTaskForm({ ...taskForm, estimatedDurationUnit: e.target.value })}
-                    >
-                      <option value="minutes">{tr("Minutes")}</option>
-                      <option value="hours">{tr("Hours")}</option>
-                    </select>
-                  </div>
+                  <label>{tr("Task Time")}{" "}<span className="todo-req">*</span></label>
+                  <TaskTimePicker key={taskFormKey} value={taskForm.taskTime} onChange={(taskTime) => setTaskForm((f) => ({ ...f, taskTime }))} />
                 </div>
 
-                {/* Due Date -- an optional deadline, distinct from
-                    Estimated Duration. Never applicable to Primary tasks;
-                    optional for Secondary. */}
+                {/* Due Date -- an optional deadline. Never applicable to
+                    Primary tasks; optional for Secondary. */}
                 {!isSelfRecord && taskForm.category === "Secondary" && (
                   <div className="todo-field">
                     <label>{tr("Due Date")}{" "}<span className="pw-hint">{tr("(optional)")}</span></label>
@@ -1345,14 +1320,14 @@ export default function ViewPersonnel() {
                           <div className="pw-section">
                             <div className="pw-section-title">{tr("Pending Assigned Tasks")}</div>
                             <table className="pw-table pw-table-assigned">
-                              <thead><tr><th>{tr("Assigned By")}</th><th>{tr("Category")}</th><th>{tr("Task Title")}</th><th>{tr("Estimated Duration")}</th><th>{tr("Due Date")}</th><th>{tr("Status")}</th></tr></thead>
+                              <thead><tr><th>{tr("Assigned By")}</th><th>{tr("Category")}</th><th>{tr("Task Title")}</th><th>{tr("Task Time")}</th><th>{tr("Due Date")}</th><th>{tr("Status")}</th></tr></thead>
                               <tbody>
                                 {pendingAssignedForModal.map((t) => (
                                   <tr key={t._id}>
                                     <td title={t.assignedBy}>{t.assignedBy || "—"}</td>
                                     <td title={t.type}>{t.type ? tr(t.type) : "—"}</td>
                                     <td title={t.title}>{t.title}</td>
-                                    <td>{formatEstimatedDuration(t.estimatedDuration)}</td>
+                                    <td className="todo-task-time">{taskTimeCell(t.taskTime)}</td>
                                     <td>{t.category === "Primary" ? "—" : (t.dueDate ? String(t.dueDate).split("T")[0] : "—")}</td>
                                     <td>{tr(t.status)}</td>
                                   </tr>
@@ -1370,7 +1345,7 @@ export default function ViewPersonnel() {
               </div>
               <div className="todo-modal-foot">
                 <button className="todo-btn-cancel" onClick={() => setTaskModalOpen(false)}>{tr("Cancel")}</button>
-                <button className="todo-btn-save" onClick={saveTaskModal} disabled={savingTask || !taskForm.title.trim()}>
+                <button className="todo-btn-save" onClick={saveTaskModal} disabled={savingTask || !taskForm.title.trim() || !taskForm.taskTime}>
                   {savingTask ? "Saving…" : isSelfRecord ? "Add Task" : "Assign Task"}
                 </button>
               </div>

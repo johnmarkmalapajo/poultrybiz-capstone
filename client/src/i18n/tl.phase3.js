@@ -987,4 +987,39 @@ export const TL_PHASE3 = {
   "Adjust the text size used across PoultryBiz. Pick a size to preview it, then click Save Changes to save it to your account. It then applies on every device you sign in to.": "Ayusin ang laki ng teksto sa buong PoultryBiz. Pumili ng laki para makita ang preview, saka i-click ang I-save ang mga Pagbabago para ma-save ito sa iyong account. Pagkatapos, nalalapat ito sa bawat device na pag-sign in-an mo.",
   "Text size saved to your account.": "Na-save sa iyong account ang laki ng teksto.",
   "Preview only. Click Save Changes to keep this text size.": "Preview lang ito. I-click ang I-save ang mga Pagbabago para mapanatili ang laki ng tekstong ito.",
+
+  // ── Production (Culling) and Mortality alerts ──
+  "Culling Alert": "Culling Alert",
+  "Culling Recommended": "Inirerekomenda ang Pag-cull",
+  "Mortality Alert": "Mortality Alert",
+  "Egg Production Rate": "Egg Production Rate",
+  "Monitoring Day": "Araw ng Pagbabantay",
+  "Open Notifications": "Buksan ang Mga Notification",
+
+  // ── Task Time, Task Reminders, Task Details and Modification History ──
+  "Task Time": "Takdang Oras",
+  "Hour": "Oras",
+  "Min": "Min",
+  "Modification History": "Kasaysayan ng mga Pagbabago",
+  "No changes since this task was created.": "Walang pagbabago mula nang gawin ang gawaing ito.",
+  "Assigned Farmer": "Nakatalagang Farmer",
+  "Primary Task": "Pangunahing Gawain",
+  "Secondary Task": "Karagdagang Gawain",
+  "Personal Task": "Personal na Gawain",
+  "My Task": "Aking Gawain",
+  "Task Reminder": "Paalala sa Gawain",
+  "Task Not Completed": "Hindi Natapos ang Gawain",
+  "Task Time is required. Select the hour, minute and AM/PM.": "Kailangan ang Takdang Oras. Piliin ang oras, minuto at AM/PM.",
+  "Task Time must be a valid time (hour, minute and AM/PM).": "Dapat tamang oras ang Takdang Oras (oras, minuto at AM/PM).",
+  "The assigned person gets a reminder at this time (Philippine time).": "Makakatanggap ng paalala ang nakatalagang tao sa oras na ito (oras sa Pilipinas).",
+  "You will get a reminder at this time (Philippine time).": "Makakatanggap ka ng paalala sa oras na ito (oras sa Pilipinas).",
+  "You can only view your own tasks.": "Ang sarili mong mga gawain lang ang maaari mong tingnan.",
+
+  // ── Owner's farm-wide Email Notifications switch ──
+  "Send PoultryBiz notifications by email to you and your Farmers. When off, no notification emails are sent; notifications still appear in the system.": "Ipadala sa email ang mga abiso ng PoultryBiz sa iyo at sa iyong mga Farmer. Kapag naka-off, walang abisong ipapadala sa email; lalabas pa rin ang mga abiso sa sistema.",
+  // ── Task Photo Proof (permanent storage) ──
+  "Photo unavailable": "Hindi available ang larawan",
+  "The Photo Proof is not a valid JPG, PNG, WEBP or GIF image. Please choose another photo.": "Hindi valid na JPG, PNG, WEBP o GIF na larawan ang Photo Proof. Pumili ng ibang larawan.",
+  "Only JPG, PNG, WEBP or GIF images are allowed for Photo Proof of Completion.": "JPG, PNG, WEBP o GIF na larawan lang ang tinatanggap para sa Photo Proof of Completion.",
+  "The photo is too large. The maximum size is 5 MB.": "Masyadong malaki ang larawan. Ang maximum ay 5 MB.",
 };

@@ -6,6 +6,7 @@ import "./EditTask.css";
 import {getPersonnelTask, updatePersonnelTask,} from "../api/personnelManpower";
 import { getPersonnel } from "../api/personnelManpower";
 import { useLanguage } from "../i18n/LanguageContext";
+import { TaskTimePicker } from "./AdminTodo";
 
 const FARMER_CATEGORIES = [
   "Flock Record", "Egg Record", "Health Record", "Quarantine and Isolation",
@@ -42,8 +43,7 @@ export default function EditTask() {
   const [formData, setFormData] = useState({
     work: "",
     assignedDate: "",
-    estimatedDurationValue: "",
-    estimatedDurationUnit: "minutes",
+    taskTime: "",
     dueDate: "",
     taskCategory: "Secondary", // Primary/Secondary -- locked after creation
     active: true,
@@ -68,8 +68,7 @@ export default function EditTask() {
           setFormData({
             work: t.title || t.work || t.task || "",
             assignedDate: toDateInput(t.assignedDate) || t.assignedDate || "",
-            estimatedDurationValue: t.estimatedDuration?.value != null ? String(t.estimatedDuration.value) : "",
-            estimatedDurationUnit: t.estimatedDuration?.unit || "minutes",
+            taskTime: t.taskTime || "",
             dueDate: toDateInput(t.dueDate) || "",
             taskCategory: t.category === "Primary" ? "Primary" : "Secondary",
             active: t.active !== false,
@@ -94,6 +93,10 @@ export default function EditTask() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (saving) return;
+    if (!formData.taskTime) {
+      setError(tr("Task Time is required. Select the hour, minute and AM/PM."));
+      return;
+    }
     if (window.__pbSaving) return;
     window.__pbSaving = true;
     setSaving(true); setError("");
@@ -104,12 +107,12 @@ export default function EditTask() {
       description: formData.notes,
       assignedDate: formData.assignedDate,
       active: formData.active,
-      // Estimated Duration applies to every category, including Primary.
-      // Completion itself is never set from here -- it always requires
-      // the Farmer's own Proof of Completion submission (photo + remarks).
-      estimatedDuration: formData.estimatedDurationValue
-        ? { value: Number(formData.estimatedDurationValue), unit: formData.estimatedDurationUnit }
-        : null,
+      // Task Time applies to every category, including Primary; changing
+      // it moves the Farmer's reminder to the new time (the previous time
+      // stays in the task's Modification History). Completion itself is
+      // never set from here -- it always requires the Farmer's own Proof
+      // of Completion submission (photo + remarks).
+      taskTime: formData.taskTime,
       // Due Date is never applicable to Primary tasks (perpetually
       // recurring); optional for Secondary.
       dueDate: formData.taskCategory === "Primary" ? null : (formData.dueDate || null),
@@ -215,28 +218,8 @@ export default function EditTask() {
             </div>
 
             <div className="et-form-group">
-              <label>{tr("Estimated Duration")}{" "}<span style={{ color: "#a39e94", fontWeight: 400 }}>{tr("(optional)")}</span></label>
-              <div style={{ display: "flex", gap: 8 }}>
-                <input
-                  type="number"
-                  name="estimatedDurationValue"
-                  min="0.01"
-                  step="any"
-                  style={{ flex: 1 }}
-                  value={formData.estimatedDurationValue}
-                  onChange={handleChange}
-                  placeholder={tr("e.g. 30")}
-                />
-                <select
-                  name="estimatedDurationUnit"
-                  style={{ flex: 1 }}
-                  value={formData.estimatedDurationUnit}
-                  onChange={handleChange}
-                >
-                  <option value="minutes">{tr("Minutes")}</option>
-                  <option value="hours">{tr("Hours")}</option>
-                </select>
-              </div>
+              <label>{tr("Task Time")}{" "}<span className="et-req">*</span></label>
+              <TaskTimePicker value={formData.taskTime} onChange={(taskTime) => { setFormData((prev) => ({ ...prev, taskTime })); setError(""); }} />
             </div>
 
             {formData.taskCategory === "Secondary" ? (

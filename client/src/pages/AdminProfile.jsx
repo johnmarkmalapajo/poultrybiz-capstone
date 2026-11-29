@@ -391,7 +391,7 @@ const onPickLogo = (e) => {
               </div>
               <div style={{ marginTop: 8 }}>
                 <div className="pf-pref-row">
-                  <div className="pf-pref-text"><h4>{t("Email Notifications")}</h4><p>{t("Receive system updates and notifications via email.")}</p></div>
+                  <div className="pf-pref-text"><h4>{t("Email Notifications")}</h4><p>{t("Send PoultryBiz notifications by email to you and your Farmers. When off, no notification emails are sent; notifications still appear in the system.")}</p></div>
                   <button className={`pf-switch ${form.emailNotif ? "on" : ""}`} onClick={() => set("emailNotif", !form.emailNotif)} aria-label={t("Toggle email notifications")} />
                 </div>
                 <div className="pf-pref-row">

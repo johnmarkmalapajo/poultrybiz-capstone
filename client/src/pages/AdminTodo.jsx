@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { FiPlus, FiSearch, FiFilter, FiCheck, FiEdit2, FiArchive, FiRotateCcw, FiTrash2, FiList, FiClock, FiCheckCircle, FiAlertTriangle, FiEye, FiToggleLeft, FiToggleRight } from "react-icons/fi";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { FiPlus, FiSearch, FiFilter, FiCheck, FiEdit2, FiArchive, FiRotateCcw, FiTrash2, FiList, FiClock, FiCheckCircle, FiAlertTriangle, FiEye, FiToggleLeft, FiToggleRight, FiInfo } from "react-icons/fi";
+import { phToday, taskTimeCell, taskTimeParts, taskTimeFromParts, dueDayOf } from "../phDate";
 import { getTaskCategoryRoute } from "../taskCategoryRoutes";
 import { getAccessibleCategories, canAccessCategory } from "../moduleRegistry";
 import { listPersonalTodos } from "../api/todo";
@@ -22,14 +23,109 @@ import {
 } from "../todoStore";
 import { useLanguage } from "../i18n/LanguageContext";
 
-// Estimated Duration is a distinct concept from Due Date: how long a task
-// is expected to take, not a deadline. Applies to every category.
-function formatEstimatedDuration(est) {
-  if (!est || est.value == null) return "—";
-  const unit = est.unit === "hours"
-    ? (est.value === 1 ? "hr" : "hrs")
-    : (est.value === 1 ? "min" : "mins");
-  return `${est.value} ${unit}`;
+// ── Task Time picker (shared by every task form) ──────────────────────────
+// The exact time the task should be done, like an alarm: hour, minute and
+// AM/PM (12-hour), saved as 24-hour "HH:mm" in Asia/Manila time. Give it a
+// `key` that changes when its form opens so it starts from `value`.
+const TASK_HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
+const TASK_MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
+
+export function TaskTimePicker({ value, onChange, disabled = false, id }) {
+  const { t: tr } = useLanguage();
+  const [parts, setParts] = useState(() => taskTimeParts(value));
+  const update = (patch) => {
+    const next = { ...parts, ...patch };
+    if (patch.hour && next.minute === "") next.minute = "00";
+    setParts(next);
+    onChange(taskTimeFromParts(next));
+  };
+  return (
+    <div className="task-time-picker" id={id}>
+      <select aria-label={tr("Hour")} value={parts.hour} disabled={disabled} onChange={(e) => update({ hour: e.target.value })}>
+        <option value="">{tr("Hour")}</option>
+        {TASK_HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
+      </select>
+      <span className="task-time-sep">:</span>
+      <select aria-label={tr("Minute")} value={parts.minute} disabled={disabled} onChange={(e) => update({ minute: e.target.value })}>
+        <option value="">{tr("Min")}</option>
+        {TASK_MINUTES.map((m) => <option key={m} value={m}>{m}</option>)}
+      </select>
+      <select aria-label="AM/PM" value={parts.period} disabled={disabled} onChange={(e) => update({ period: e.target.value })}>
+        <option value="AM">AM</option>
+        <option value="PM">PM</option>
+      </select>
+    </div>
+  );
+}
+
+const TASK_SOURCE_LABEL = {
+  primary: "Primary Task",
+  secondary: "Secondary Task",
+  personal: "Personal Task",
+  "own-personal": "My Task",
+};
+
+const PH_DATE_TIME = { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+const formatPhDateTime = (v) => {
+  const d = v ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleString("en-PH", PH_DATE_TIME) : "—";
+};
+
+// ── Task Details (with Modification History) ──────────────────────────────
+// Opened from a row's Details button, or directly by a notification's View
+// (?task=<id>) so the reminded task's details are on screen at once.
+export function TaskDetailsModal({ task, onClose, sourceLabel }) {
+  const { t: tr } = useLanguage();
+  if (!task) return null;
+  const history = [...(task.changeHistory || [])].sort((a, b) => new Date(b.changedAt) - new Date(a.changedAt));
+  const label = sourceLabel || TASK_SOURCE_LABEL[task.source] || "Task";
+  const isAssigned = task.source === "primary" || task.source === "secondary";
+  const rows = [
+    [tr("Task Name"), task.title || "—"],
+    [tr("Task Category"), tr(label)],
+    [tr("Category"), task.type ? tr(task.type) : "—"],
+    ...(isAssigned && task.farmerName ? [[tr("Assigned Farmer"), task.farmerName]] : []),
+    [tr("Task Time"), taskTimeCell(task.taskTime)],
+    ...(task.source !== "primary" ? [[tr("Due Date"), dueDayOf(task.dueDate) || "—"]] : []),
+    [tr("Status"), tr(task.displayStatus || task.status || "Pending")],
+    [tr("Date Created"), formatPhDateTime(task.createdAt || task.dateCreated)],
+    [tr("Description"), task.description || "—"],
+  ];
+  return (
+    <div className="todo-overlay" onClick={onClose}>
+      <div className="todo-modal task-details-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="todo-modal-head"><h3>{tr("Task Details")}</h3><button className="todo-modal-close" onClick={onClose} aria-label={tr("Close")}>✕</button></div>
+        <div className="todo-modal-body">
+          <dl className="task-details-list">
+            {rows.map(([k, v]) => (
+              <div className="task-details-row" key={k}><dt>{k}</dt><dd>{v}</dd></div>
+            ))}
+          </dl>
+          <h4 className="task-history-title">{tr("Modification History")}</h4>
+          {history.length === 0 ? (
+            <p className="task-history-empty">{tr("No changes since this task was created.")}</p>
+          ) : (
+            <ul className="task-history-list">
+              {history.map((h, i) => (
+                <li key={`${h.changedAt}-${i}`} className="task-history-item">
+                  <div className="task-history-meta">
+                    <span>{formatPhDateTime(h.changedAt)}</span>
+                    <span>{h.changedByName || tr("Unknown")}{h.changedByRole ? ` (${tr(h.changedByRole)})` : ""}</span>
+                  </div>
+                  {(h.changes || []).map((c) => (
+                    <div key={c.field} className="task-history-change">
+                      <strong>{tr(c.label)}:</strong> <span className="task-history-old">{c.from}</span> → <span className="task-history-new">{c.to}</span>
+                    </div>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="todo-modal-foot"><button className="todo-btn-cancel" onClick={onClose}>{tr("Close")}</button></div>
+      </div>
+    </div>
+  );
 }
 
 // Date Created is backend-generated and immutable -- this is only a
@@ -48,13 +144,16 @@ function phTodayDisplay() {
 // the only task statuses shown anywhere in the To Do module.
 export const TASK_STATUS_OPTIONS = ["All", "Pending", "Completed", "Overdue"];
 
-// Shared task status rule (also used by View Personnel's Tasks filter):
-// Completed; otherwise Overdue once the Due Date has passed; otherwise
-// Pending. A task without a Due Date is never Overdue.
+// Shared task status rule (also used by the Farmer To Do and View
+// Personnel): Completed; Overdue when the server marked it so (a Primary
+// day or a Secondary Due Date that passed without a submission) or its Due
+// Date (Philippine calendar day) has passed; otherwise Pending. A task
+// without a Due Date is only Overdue when the server says so.
 export function withDisplayStatus(t) {
   if (t.status === "Completed") return { ...t, displayStatus: "Completed" };
-  const due = t.dueDate ? new Date(t.dueDate) : null;
-  const overdue = due && !isNaN(due) && due < new Date(new Date().toDateString());
+  if (t.status === "Overdue") return { ...t, displayStatus: "Overdue" };
+  const dueDay = dueDayOf(t.dueDate);
+  const overdue = Boolean(dueDay) && dueDay < phToday();
   return { ...t, displayStatus: overdue ? "Overdue" : "Pending" };
 }
 
@@ -110,7 +209,7 @@ export default function AdminTodo() {
         return {
           ...t,
           source: primary ? "primary" : "secondary",
-          status: completed ? "Completed" : "Pending",
+          status: completed ? "Completed" : t.occurrenceStatus === "Overdue" ? "Overdue" : "Pending",
           dueDate: primary ? null : t.dueDate,
         };
       });
@@ -144,10 +243,17 @@ export default function AdminTodo() {
   const [confirmArchive, setConfirmArchive] = useState(null);
   const [editingTask, setEditingTask] = useState(null);  const canReassignEditingTask = isOwner;
   const [form, setForm] = useState({
-    title: "", type: "Records", due: "",
-    estimatedDurationValue: "", estimatedDurationUnit: "minutes",
+    title: "", type: "Records", due: "", taskTime: "",
     farmerId: "", category: "Secondary",
   });
+  // Changes on every open of the task form, so the Task Time picker starts
+  // from the task's own time.
+  const [formKey, setFormKey] = useState(0);
+  // Task Details: opened by a row's Details button, or by a notification's
+  // View (?task=<id>) until the Owner closes it.
+  const [searchParams] = useSearchParams();
+  const [detailsTask, setDetailsTask] = useState(null);
+  const [focusDismissed, setFocusDismissed] = useState(false);
   const [isPersonal, setIsPersonal] = useState(false);  const [pendingPersonal, setPendingPersonal] = useState([]);
   const [pendingAssigned, setPendingAssigned] = useState([]);
   const [loadingWorkload, setLoadingWorkload] = useState(false);
@@ -214,11 +320,7 @@ const viewingArchived = showArchived;
     if (col === "task") return row.title || "";
     if (col === "category") return row.type || row.module || "";
     if (col === "assignedTo") return row.farmerName || "";
-    if (col === "estimatedDuration") {
-      const est = row.estimatedDuration;
-      if (!est || est.value == null) return -1;
-      return est.unit === "hours" ? est.value * 60 : est.value;
-    }
+    if (col === "taskTime") return row.taskTime || "";
     if (col === "dueDate") {
       if (row.source === "personal" || row.source === "own-personal") return row.dueDate || "";
       return row.category === "Primary" ? "" : (row.dueDate || "");
@@ -246,6 +348,13 @@ const viewingArchived = showArchived;
     },
   });
 
+  const focusTaskId = searchParams.get("task");
+  const focusedTask = !focusDismissed && focusTaskId
+    ? tasks.find((t) => String(t._id) === String(focusTaskId)) || null
+    : null;
+  const shownDetails = detailsTask || focusedTask;
+  const closeDetails = () => { setDetailsTask(null); setFocusDismissed(true); };
+
   // Deactivated Primary/Secondary tasks stay listed (so the Owner can
   // reactivate them) but are not counted as active work.
   const active = tasks.filter((t) => !t.archived && t.active !== false && inSourceTab(t));
@@ -268,23 +377,24 @@ const viewingArchived = showArchived;
     setIsPersonal(personalDefault);
     const defaultFarmerId = farmers[0]?.id || "";
     setForm({
-      title: "", type: categoryOptionsFor(personalDefault)[0], due: "",
-      estimatedDurationValue: "", estimatedDurationUnit: "minutes",
+      title: "", type: categoryOptionsFor(personalDefault)[0], due: "", taskTime: "",
       farmerId: defaultFarmerId, category: categoryDefault,
     });
+    setFormKey((k) => k + 1);
     setModalOpen(true);
   };
   const openEdit = (t) => {
     setEditingTask(t);
+    setIsPersonal(t.source === "own-personal");
     setForm({
       title: t.title,
       type: t.type,
       due: t.dueDate ? String(t.dueDate).split("T")[0] : "",
-      estimatedDurationValue: t.estimatedDuration?.value != null ? String(t.estimatedDuration.value) : "",
-      estimatedDurationUnit: t.estimatedDuration?.unit || "minutes",
+      taskTime: t.taskTime || "",
       farmerId: t.personnelId,
       category: t.category || "Secondary",
     });
+    setFormKey((k) => k + 1);
     setModalOpen(true);
   };
 
@@ -304,26 +414,32 @@ const viewingArchived = showArchived;
       setError(tr("Task title is required."));
       return;
     }
-    if (!form.farmerId) {
+    if (!isPersonal && !form.farmerId) {
       setError(tr("Please select a farmer."));
+      return;
+    }
+    if (!form.taskTime) {
+      setError(tr("Task Time is required. Select the hour, minute and AM/PM."));
       return;
     }
 
     setSaving(true);
     setError("");
-    // Estimated Duration applies to every category, including Primary.
-    const estimatedDuration = form.estimatedDurationValue
-      ? { value: Number(form.estimatedDurationValue), unit: form.estimatedDurationUnit }
-      : null;
+    // Task Time applies to every category, including Primary.
+    const taskTime = form.taskTime;
     try {
-      if (editingTask) {
-        // editingTask rows are always Primary/Secondary (never personal --
-        // personal rows have no Edit action). Due Date is never
+      if (editingTask && editingTask.source === "own-personal") {
+        // The Owner's own personal task (My Tasks).
+        await updatePersonalTodoById(editingTask._id, {
+          title: form.title.trim(), type: form.type, dueDate: form.due || null, taskTime,
+        }, user?.id);
+      } else if (editingTask) {
+        // Primary/Secondary task assigned to a Farmer. Due Date is never
         // applicable to Primary; optional for Secondary.
         const payload = {
           work: form.title.trim(),
           module: form.type,
-          estimatedDuration,
+          taskTime,
           dueDate: form.category === "Primary" ? null : (form.due || null),
         };
         if (form.farmerId !== editingTask.personnelId) {
@@ -331,7 +447,7 @@ const viewingArchived = showArchived;
         }
         await updateAssignedTaskById(editingTask.personnelId, editingTask._id, payload);
       } else if (isPersonal) {
-        await addPersonalTodo(user.id, { title: form.title.trim(), type: form.type, dueDate: form.due, estimatedDuration });
+        await addPersonalTodo(user.id, { title: form.title.trim(), type: form.type, dueDate: form.due || null, taskTime });
         setSourceTab("personal");      } else {
         await assignTask(
           form.farmerId,
@@ -339,7 +455,7 @@ const viewingArchived = showArchived;
             title: form.title.trim(),
             type: form.type,
             category: form.category,
-            estimatedDuration,
+            taskTime,
             // Due Date is never applicable to Primary tasks (perpetually
             // recurring); optional for Secondary.
             dueDate: form.category === "Primary" ? null : (form.due || null),
@@ -353,8 +469,7 @@ const viewingArchived = showArchived;
         title: "",
         type: "Records",
         due: "",
-        estimatedDurationValue: "",
-        estimatedDurationUnit: "minutes",
+        taskTime: "",
         farmerId: farmers[0]?.id || "",
         category: "Secondary",
       });
@@ -492,7 +607,7 @@ const toggleActiveFor = async (t) => {
                 {!hideDueDateColumn && (
                   <th className="todo-sortable-th" onClick={() => cycleSort("dueDate")}>{tr("Due Date")}{sortIndicator("dueDate", sortColumn, sortDirection)}</th>
                 )}
-                <th className="todo-sortable-th" onClick={() => cycleSort("estimatedDuration")}>{tr("Estimated Duration")}{sortIndicator("estimatedDuration", sortColumn, sortDirection)}</th>
+                <th className="todo-sortable-th" onClick={() => cycleSort("taskTime")}>{tr("Task Time")}{sortIndicator("taskTime", sortColumn, sortDirection)}</th>
                 <th className="todo-sortable-th" onClick={() => cycleSort("status")}>{tr("Status")}{sortIndicator("status", sortColumn, sortDirection)}</th>
                 <th style={{ width: 100 }}>{tr("Actions")}</th>
               </tr>
@@ -550,7 +665,7 @@ const toggleActiveFor = async (t) => {
                           : (t.dueDate ? String(t.dueDate).split("T")[0] : "—")}
                       </td>
                     )}
-                    <td>{formatEstimatedDuration(t.estimatedDuration)}</td>
+                    <td className="todo-task-time">{taskTimeCell(t.taskTime)}</td>
                     <td>
                       <span
                         className={`status ${t.displayStatus.toLowerCase()}`}
@@ -564,6 +679,7 @@ const toggleActiveFor = async (t) => {
                     </td>
                     <td>
                       <div className="todo-row-actions">
+                        <button className="todo-icon-btn view" onClick={() => setDetailsTask(t)} title={tr("Task Details")}><FiInfo /></button>
                         {isPersonal ? null : isOwnPersonal ? (
                           viewingArchived ? (
                             <>
@@ -571,7 +687,10 @@ const toggleActiveFor = async (t) => {
                               <button className="todo-del-btn" onClick={() => deletePersonalTodoById(t._id, user?.id)} title={tr("Delete")}><FiTrash2 /></button>
                             </>
                           ) : (
-                            <button className="todo-icon-btn archive" onClick={() => updatePersonalTodoById(t._id, { archived: true }, user?.id)} title={tr("Archive")}><FiArchive /></button>
+                            <>
+                              <button className="todo-icon-btn edit" onClick={() => openEdit(t)} title={tr("Edit")}><FiEdit2 /></button>
+                              <button className="todo-icon-btn archive" onClick={() => updatePersonalTodoById(t._id, { archived: true }, user?.id)} title={tr("Archive")}><FiArchive /></button>
+                            </>
                           )
                         ) : !canManageAssigned ? null : viewingArchived ? (
                           <>
@@ -712,14 +831,14 @@ const toggleActiveFor = async (t) => {
                         <div className="pw-section">
                           <div className="pw-section-title">{tr("Pending Assigned Tasks")}</div>
                           <table className="pw-table pw-table-assigned">
-                            <thead><tr><th>{tr("Assigned By")}</th><th>{tr("Category")}</th><th>{tr("Task Title")}</th><th>{tr("Estimated Duration")}</th><th>{tr("Due Date")}</th><th>{tr("Status")}</th></tr></thead>
+                            <thead><tr><th>{tr("Assigned By")}</th><th>{tr("Category")}</th><th>{tr("Task Title")}</th><th>{tr("Task Time")}</th><th>{tr("Due Date")}</th><th>{tr("Status")}</th></tr></thead>
                             <tbody>
                               {pendingAssigned.map((t) => (
                                 <tr key={t._id}>
                                   <td title={t.assignedBy}>{t.assignedBy || "—"}</td>
                                   <td title={t.type}>{t.type ? tr(t.type) : "—"}</td>
                                   <td title={t.title}>{t.title}</td>
-                                  <td>{formatEstimatedDuration(t.estimatedDuration)}</td>
+                                  <td>{taskTimeCell(t.taskTime)}</td>
                                   <td>{t.category === "Primary" ? "—" : (t.dueDate ? String(t.dueDate).split("T")[0] : "—")}</td>
                                   <td>{tr(t.status)}</td>
                                 </tr>
@@ -734,35 +853,17 @@ const toggleActiveFor = async (t) => {
               )}
               <div className="todo-field"><label>{tr("Category")}</label><select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>{categoryOptionsFor(isPersonal).map((c) => <option key={c}>{c}</option>)}</select></div>
 
-              {/* Estimated Duration -- how long the task is expected to
-                  take. Optional, applies to every category including
-                  Primary, and never auto-completes or expires a task. */}
+              {/* Task Time -- the exact time the task should be done (12-hour,
+                  AM/PM, Asia/Manila). Required for every category; the
+                  assigned person is reminded at this time. */}
               <div className="todo-field">
-                <label>{tr("Estimated Duration")}{" "}<span className="pw-hint">{tr("(optional)")}</span></label>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <input
-                    type="number"
-                    min="0.01"
-                    step="any"
-                    style={{ flex: 1 }}
-                    value={form.estimatedDurationValue}
-                    onChange={(e) => setForm({ ...form, estimatedDurationValue: e.target.value })}
-                    placeholder={tr("e.g. 30")}
-                  />
-                  <select
-                    style={{ flex: 1 }}
-                    value={form.estimatedDurationUnit}
-                    onChange={(e) => setForm({ ...form, estimatedDurationUnit: e.target.value })}
-                  >
-                    <option value="minutes">{tr("Minutes")}</option>
-                    <option value="hours">{tr("Hours")}</option>
-                  </select>
-                </div>
+                <label>{tr("Task Time")}{" "}<span className="todo-req">*</span></label>
+                <TaskTimePicker key={formKey} value={form.taskTime} onChange={(taskTime) => setForm((f) => ({ ...f, taskTime }))} />
+                <span className="pw-hint">{tr("The assigned person gets a reminder at this time (Philippine time).")}</span>
               </div>
 
-              {/* Due Date -- an optional deadline, distinct from Estimated
-                  Duration. Never applicable to Primary tasks; optional for
-                  Secondary and Personal tasks. */}
+              {/* Due Date -- an optional deadline. Never applicable to
+                  Primary tasks; optional for Secondary and Personal tasks. */}
               {(isPersonal || form.category === "Secondary") && (
                 <div className="todo-field">
                   <label>{tr("Due Date")}{" "}<span className="pw-hint">{tr("(optional)")}</span></label>
@@ -775,7 +876,7 @@ const toggleActiveFor = async (t) => {
                 </p>
               )}
             </div>
-            <div className="todo-modal-foot"><button className="todo-btn-cancel" onClick={() => setModalOpen(false)}>{tr("Cancel")}</button><button className="todo-btn-save" onClick={saveTask} disabled={saving || !form.title.trim() || (!isPersonal && !form.farmerId)}>{saving ? "Saving…" : editingTask ? "Save Changes" : "Add Task"}</button></div>
+            <div className="todo-modal-foot"><button className="todo-btn-cancel" onClick={() => setModalOpen(false)}>{tr("Cancel")}</button><button className="todo-btn-save" onClick={saveTask} disabled={saving || !form.title.trim() || !form.taskTime || (!isPersonal && !form.farmerId)}>{saving ? "Saving…" : editingTask ? "Save Changes" : "Add Task"}</button></div>
           </div>
         </div>
       )}
@@ -821,7 +922,7 @@ const toggleActiveFor = async (t) => {
   </div>
 )}
 
-      
+      {shownDetails && <TaskDetailsModal task={shownDetails} onClose={closeDetails} />}
 
     </PageLayout>
   );

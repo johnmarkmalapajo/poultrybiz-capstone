@@ -1,6 +1,7 @@
 import { useMemo, useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { FiPlus, FiSearch, FiFilter, FiCheck, FiEdit2, FiRotateCcw, FiTrash2, FiArchive, FiList, FiClock, FiCheckCircle, FiAlertTriangle, FiEye, FiImage, FiX } from "react-icons/fi";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { FiPlus, FiSearch, FiFilter, FiCheck, FiEdit2, FiRotateCcw, FiTrash2, FiArchive, FiList, FiClock, FiCheckCircle, FiAlertTriangle, FiEye, FiImage, FiX, FiInfo } from "react-icons/fi";
+import { taskTimeCell } from "../phDate";
 import { getTaskCategoryRoute } from "../taskCategoryRoutes";
 import { canAccessCategory } from "../moduleRegistry";
 import "./ToDo.css";
@@ -28,7 +29,7 @@ import {
 } from "../todoStore";
 import { getAccessibleCategories } from "../moduleRegistry";
 import { useLanguage } from "../i18n/LanguageContext";
-import { TASK_STATUS_OPTIONS } from "./AdminTodo";
+import { TASK_STATUS_OPTIONS, TaskTimePicker, TaskDetailsModal, withDisplayStatus as sharedDisplayStatus } from "./AdminTodo";
 import ProofOfCompletionModal from "../components/ProofOfCompletionModal";
 
 const FARMER_CATEGORIES = getAccessibleCategories({
@@ -40,18 +41,6 @@ const FARMER_CATEGORIES = getAccessibleCategories({
 // uses, so a Farmer sees their own submission rendered consistently with
 // how the Owner sees it.
 const REMARKS_PREVIEW_LENGTH = 80;
-
-// Estimated Duration is a distinct concept from Due Date: how long a task
-// is expected to take, not a deadline. Same formatting as AdminTodo/
-// ViewPersonnel, so a Farmer's own My Tasks table reads consistently with
-// the Owner's.
-function formatEstimatedDuration(est) {
-  if (!est || est.value == null) return "—";
-  const unit = est.unit === "hours"
-    ? (est.value === 1 ? "hr" : "hrs")
-    : (est.value === 1 ? "min" : "mins");
-  return `${est.value} ${unit}`;
-}
 
 // Date Created is backend-generated and immutable -- this is only a
 // preview of what the Farmer will see once the task actually saves (the
@@ -66,12 +55,9 @@ function phTodayDisplay() {
   }
 }
 
+// Same status rule as the Owner's To Do (Completed / Overdue / Pending).
 function withDisplayStatus(t) {
-  const status = t.status || (t.done ? "Completed" : "Pending");
-  if (status === "Completed") return { ...t, displayStatus: "Completed" };
-  const due = t.dueDate ? new Date(t.dueDate) : null;
-  const overdue = due && !isNaN(due) && due < new Date(new Date().toDateString());
-  return { ...t, displayStatus: overdue ? "Overdue" : "Pending" };
+  return sharedDisplayStatus({ ...t, status: t.status || (t.done ? "Completed" : "Pending") });
 }
 
 export default function FarmerTodo() {
@@ -87,6 +73,11 @@ export default function FarmerTodo() {
   const [sourceTab, setSourceTab] = useState("primary");
   const [proofTarget, setProofTarget] = useState(null); // { task, occurrence }
   const [photoViewer, setPhotoViewer] = useState(null); // { url, taskName, occurrenceDate }
+  // Photo Proof URLs that could not be loaded (e.g. an old proof whose file
+  // was lost before proofs were stored permanently): shown as
+  // "Photo unavailable" instead of a broken image.
+  const [failedPhotos, setFailedPhotos] = useState(() => new Set());
+  const markPhotoFailed = (url) => setFailedPhotos((prev) => (prev.has(url) ? prev : new Set(prev).add(url)));
   const [expandedRemarks, setExpandedRemarks] = useState(() => new Set());
   const toggleRemarksExpanded = (occurrenceId) => {
     setExpandedRemarks((prev) => {
@@ -177,9 +168,14 @@ export default function FarmerTodo() {
   const [editingId, setEditingId] = useState(null);
   const [editingTask, setEditingTask] = useState(null); // full row, for the read-only Date Created preview only
   const [form, setForm] = useState({
-    title: "", type: FARMER_CATEGORIES[0], due: "", description: "",
-    estimatedDurationValue: "", estimatedDurationUnit: "minutes",
+    title: "", type: FARMER_CATEGORIES[0], due: "", description: "", taskTime: "",
   });
+  const [formKey, setFormKey] = useState(0);
+  // Task Details: a row's Details button, or a notification's View
+  // (?task=<id>) until the Farmer closes it.
+  const [searchParams] = useSearchParams();
+  const [detailsTask, setDetailsTask] = useState(null);
+  const [focusDismissed, setFocusDismissed] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [confirmArchive, setConfirmArchive] = useState(null);
   const [confirmComplete, setConfirmComplete] = useState(null);
@@ -192,7 +188,7 @@ export default function FarmerTodo() {
   const viewingArchived = showArchived;
   // My Tasks (the Personal tab) is its own table shape -- no Completion
   // Details (Personal tasks have no Photo Proof/Remarks concept at all),
-  // and it adds Description/Date Created/Estimated Duration instead. The
+  // and it adds Description/Date Created/Task Time instead. The
   // "All" tab keeps mixing every category under the original shared
   // layout, since it is not one of the three distinct table structures
   // this redesign calls out (My Tasks / To Do Primary+Secondary / Task
@@ -221,11 +217,7 @@ export default function FarmerTodo() {
     if (col === "dueDate") return row.dueDate || "";
     if (col === "assignedBy") return row.assignedBy || "";
     if (col === "dateCreated") return row.createdAt || row.dateCreated || "";
-    if (col === "estimatedDuration") {
-      const est = row.estimatedDuration;
-      if (!est || est.value == null) return -1;
-      return est.unit === "hours" ? est.value * 60 : est.value;
-    }
+    if (col === "taskTime") return row.taskTime || "";
     if (col === "status") return row.displayStatus || "";
     return "";
   };
@@ -247,6 +239,13 @@ export default function FarmerTodo() {
       setShowArchived(Boolean(t.archived));
     },
   });
+
+  const focusTaskId = searchParams.get("task");
+  const focusedTask = !focusDismissed && focusTaskId
+    ? tasks.find((t) => String(t._id) === String(focusTaskId)) || null
+    : null;
+  const shownDetails = detailsTask || focusedTask;
+  const closeDetails = () => { setDetailsTask(null); setFocusDismissed(true); };
 
   const active = tasks.filter((t) => !t.archived && (sourceTab === "all" || t.source === sourceTab));
   const c = { total: active.length, pending: active.filter((t) => t.displayStatus === "Pending").length, completed: active.filter((t) => t.displayStatus === "Completed").length, overdue: active.filter((t) => t.displayStatus === "Overdue").length };
@@ -298,39 +297,40 @@ export default function FarmerTodo() {
     setEditingId(null);
     setEditingTask(null);
     setForm({
-      title: "", type: FARMER_CATEGORIES[0], due: "", description: "",
-      estimatedDurationValue: "", estimatedDurationUnit: "minutes",
+      title: "", type: FARMER_CATEGORIES[0], due: "", description: "", taskTime: "",
     });
+    setFormKey((k) => k + 1);
     setModalOpen(true);
   };
   const openEdit = (t) => {
     setEditingId(t._id);
     setEditingTask(t);
     setForm({
-      title: t.title, type: t.type, due: t.dueDate, description: t.description || "",
-      estimatedDurationValue: t.estimatedDuration?.value != null ? String(t.estimatedDuration.value) : "",
-      estimatedDurationUnit: t.estimatedDuration?.unit || "minutes",
+      title: t.title, type: t.type, due: t.dueDate ? String(t.dueDate).slice(0, 10) : "", description: t.description || "",
+      taskTime: t.taskTime || "",
     });
+    setFormKey((k) => k + 1);
     setModalOpen(true);
   };
   const saveTask = async () => {
     if (!form.title.trim()) return;
+    if (!form.taskTime) {
+      setError(tr("Task Time is required. Select the hour, minute and AM/PM."));
+      return;
+    }
     setSaving(true);
+    setError("");
     try {
-      // Estimated Duration is optional and distinct from Due Date -- only
-      // sent when the Farmer actually entered a value.
-      const estimatedDuration = form.estimatedDurationValue
-        ? { value: Number(form.estimatedDurationValue), unit: form.estimatedDurationUnit }
-        : null;
+      // Task Time: when this task should be done (you get a reminder then).
       if (editingId) {
         await updatePersonalTodoById(editingId, {
-          title: form.title, type: form.type, dueDate: form.due,
-          description: form.description, estimatedDuration,
+          title: form.title, type: form.type, dueDate: form.due || null,
+          description: form.description, taskTime: form.taskTime,
         }, me.userId);
       } else {
         await addPersonalTodo(me.userId, {
-          title: form.title, type: form.type, dueDate: form.due,
-          description: form.description, estimatedDuration,
+          title: form.title, type: form.type, dueDate: form.due || null,
+          description: form.description, taskTime: form.taskTime,
         });
         setSourceTab("personal");      }
       setModalOpen(false);
@@ -420,7 +420,7 @@ const runArchiveConfirm = async () => {
                   <th>{tr("Description")}</th>
                   <th className="todo-sortable-th" onClick={() => cycleSort("dateCreated")}>{tr("Date Created")}{sortIndicator("dateCreated", sortColumn, sortDirection)}</th>
                   <th className="todo-sortable-th" onClick={() => cycleSort("dueDate")}>{tr("Due Date")}{sortIndicator("dueDate", sortColumn, sortDirection)}</th>
-                  <th className="todo-sortable-th" onClick={() => cycleSort("estimatedDuration")}>{tr("Estimated Duration")}{sortIndicator("estimatedDuration", sortColumn, sortDirection)}</th>
+                  <th className="todo-sortable-th" onClick={() => cycleSort("taskTime")}>{tr("Task Time")}{sortIndicator("taskTime", sortColumn, sortDirection)}</th>
                   <th className="todo-sortable-th" onClick={() => cycleSort("status")}>{tr("Status")}{sortIndicator("status", sortColumn, sortDirection)}</th>
                   <th style={{ width: 120 }}>{tr("Action")}</th>
                 </tr>
@@ -429,6 +429,7 @@ const runArchiveConfirm = async () => {
                   <th style={{ width: 64 }}>{viewingArchived ? "" : "Done"}</th>
                   <th className="todo-sortable-th" onClick={() => cycleSort("task")}>{tr("Task")}{sortIndicator("task", sortColumn, sortDirection)}</th>
                   <th className="todo-sortable-th" onClick={() => cycleSort("category")}>{tr("Category")}{sortIndicator("category", sortColumn, sortDirection)}</th>
+                  <th className="todo-sortable-th" onClick={() => cycleSort("taskTime")}>{tr("Task Time")}{sortIndicator("taskTime", sortColumn, sortDirection)}</th>
                   <th className="todo-sortable-th" onClick={() => cycleSort("dueDate")}>{tr("Due Date")}{sortIndicator("dueDate", sortColumn, sortDirection)}</th>
                   <th className="todo-sortable-th" onClick={() => cycleSort("assignedBy")}>{tr("Assigned By")}{sortIndicator("assignedBy", sortColumn, sortDirection)}</th>
                   <th>{tr("Completion Details")}</th>
@@ -438,9 +439,9 @@ const runArchiveConfirm = async () => {
               )}
             </thead>
             <tbody>
-              {loading && <tr className="todo-empty-row"><td colSpan={8}>{tr("Loading tasks…")}</td></tr>}
+              {loading && <tr className="todo-empty-row"><td colSpan={9}>{tr("Loading tasks…")}</td></tr>}
               {!loading && filtered.length === 0 && (
-                <tr className="todo-empty-row"><td colSpan={8}>
+                <tr className="todo-empty-row"><td colSpan={9}>
                   {viewingArchived
                     ? "No archived tasks."
                     : (search || status !== "All")
@@ -458,7 +459,7 @@ const runArchiveConfirm = async () => {
                 const done = t.displayStatus === "Completed";
 
                 // My Tasks (Personal) row: Task Name, Task Category,
-                // Description, Date Created, Due Date, Estimated Duration,
+                // Description, Date Created, Due Date, Task Time,
                 // Status, Action -- no Completion Details column at all
                 // (Personal tasks have no Photo Proof/Remarks concept),
                 // and no "Assigned By" (every row here is self-assigned).
@@ -474,7 +475,7 @@ const runArchiveConfirm = async () => {
                       <td className="todo-completion-remarks-text" style={{ maxWidth: 240 }} title={t.description || undefined}>{t.description || "—"}</td>
                       <td>{t.createdAt ? new Date(t.createdAt).toISOString().split("T")[0] : (t.dateCreated ? new Date(t.dateCreated).toISOString().split("T")[0] : "—")}</td>
                       <td>{t.dueDate ? new Date(t.dueDate).toISOString().split("T")[0] : "—"}</td>
-                      <td>{formatEstimatedDuration(t.estimatedDuration)}</td>
+                      <td className="todo-task-time">{taskTimeCell(t.taskTime)}</td>
                       <td><span className={`status ${t.displayStatus.toLowerCase()}`}>{tr(t.displayStatus)}</span></td>
                       <td>
                         <div className="todo-row-actions">
@@ -485,6 +486,7 @@ const runArchiveConfirm = async () => {
                             </>
                           ) : (
                             <>
+                              <button className="todo-icon-btn view" onClick={() => setDetailsTask(t)} title={tr("Task Details")}><FiInfo /></button>
                               <button
                                 className={`todo-icon-btn ${done ? "archive" : "edit"}`}
                                 onClick={() => toggle(t)}
@@ -505,6 +507,7 @@ const runArchiveConfirm = async () => {
                     <td>{viewingArchived ? <span className="todo-archived-tag">{tr("Archived")}</span> : done && (t.source === "primary" || t.source === "secondary") ? <span className="todo-check todo-check-readonly checked" title={tr("Completed — Proof of Completion already submitted for this occurrence")}><FiCheck /></span> : <span className={`todo-check ${done ? "checked" : ""}`} onClick={() => toggle(t)} title={done ? tr("Mark as pending") : tr("Mark as done")}>{done && <FiCheck />}</span>}</td>
                     <td><span className="todo-task-title">{t.title}</span></td>
                     <td>{tr(t.type)}</td>
+                    <td className="todo-task-time">{taskTimeCell(t.taskTime)}</td>
                     <td>{t.dueDate ? new Date(t.dueDate).toISOString().split("T")[0] : ""}</td>
                     <td>{t.assignedBy}</td>
                     <td className="todo-completion-cell">
@@ -537,7 +540,9 @@ const runArchiveConfirm = async () => {
                         return (
                           <>
                             <div className="todo-completion-photo">
-                              {occ.photoProofUrl ? (
+                              {occ.photoProofUrl && failedPhotos.has(`${API_BASE}${occ.photoProofUrl}`) ? (
+                                <span className="todo-completion-no-photo" role="status">{tr("Photo unavailable")}</span>
+                              ) : occ.photoProofUrl ? (
                                 <button
                                   type="button"
                                   className="todo-completion-thumb-btn"
@@ -553,6 +558,7 @@ const runArchiveConfirm = async () => {
                                     alt={tr("Photo proof thumbnail")}
                                     className="todo-completion-thumb"
                                     loading="lazy"
+                                    onError={() => markPhotoFailed(`${API_BASE}${occ.photoProofUrl}`)}
                                   />
                                   <span className="todo-completion-thumb-label"><FiImage /> {tr("View Photo")}</span>
                                 </button>
@@ -591,6 +597,7 @@ const runArchiveConfirm = async () => {
                     </td>
                     <td>
                       <div className="todo-row-actions">
+                        <button className="todo-icon-btn view" onClick={() => setDetailsTask(t)} title={tr("Task Details")}><FiInfo /></button>
                         {(t.source === "primary" || t.source === "secondary") ? (
                           <>
                             {getTaskCategoryRoute(t.type || t.module) && (
@@ -667,33 +674,15 @@ const runArchiveConfirm = async () => {
 
               <div className="todo-field"><label>{tr("Due Date")}{" "}<span className="pw-hint">{tr("(optional)")}</span></label><input type="date" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} /></div>
 
-              {/* Estimated Duration -- how long the task is expected to
-                  take. Optional, distinct from Due Date, never
-                  auto-completes or expires a task. */}
+              {/* Task Time -- the exact time you will do this task (12-hour,
+                  AM/PM, Philippine time). You get a reminder at this time. */}
               <div className="todo-field">
-                <label>{tr("Estimated Duration")}{" "}<span className="pw-hint">{tr("(optional)")}</span></label>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <input
-                    type="number"
-                    min="0.01"
-                    step="any"
-                    style={{ flex: 1 }}
-                    value={form.estimatedDurationValue}
-                    onChange={(e) => setForm({ ...form, estimatedDurationValue: e.target.value })}
-                    placeholder={tr("e.g. 30")}
-                  />
-                  <select
-                    style={{ flex: 1 }}
-                    value={form.estimatedDurationUnit}
-                    onChange={(e) => setForm({ ...form, estimatedDurationUnit: e.target.value })}
-                  >
-                    <option value="minutes">{tr("Minutes")}</option>
-                    <option value="hours">{tr("Hours")}</option>
-                  </select>
-                </div>
+                <label>{tr("Task Time")}{" "}<span className="todo-req">*</span></label>
+                <TaskTimePicker key={formKey} value={form.taskTime} onChange={(taskTime) => setForm((f) => ({ ...f, taskTime }))} />
+                <span className="pw-hint">{tr("You will get a reminder at this time (Philippine time).")}</span>
               </div>
             </div>
-            <div className="todo-modal-foot"><button className="todo-btn-cancel" onClick={() => setModalOpen(false)}>{tr("Cancel")}</button><button className="todo-btn-save" onClick={saveTask} disabled={saving || !form.title.trim()}>{saving ? "Saving…" : editingId ? "Save Changes" : "Add Task"}</button></div>
+            <div className="todo-modal-foot"><button className="todo-btn-cancel" onClick={() => setModalOpen(false)}>{tr("Cancel")}</button><button className="todo-btn-save" onClick={saveTask} disabled={saving || !form.title.trim() || !form.taskTime}>{saving ? "Saving…" : editingId ? "Save Changes" : "Add Task"}</button></div>
           </div>
         </div>
       )}
@@ -761,6 +750,14 @@ const runArchiveConfirm = async () => {
         />
       )}
 
+      {shownDetails && (
+        <TaskDetailsModal
+          task={{ ...shownDetails, farmerName: me.name }}
+          sourceLabel={shownDetails.source === "personal" ? "My Task" : undefined}
+          onClose={closeDetails}
+        />
+      )}
+
       {photoViewer && (
         <div className="poc-overlay" onClick={() => setPhotoViewer(null)}>
           <div className="poc-modal" onClick={(e) => e.stopPropagation()} style={{ width: "min(560px, 100%)" }}>
@@ -769,7 +766,11 @@ const runArchiveConfirm = async () => {
               <button className="poc-close" onClick={() => setPhotoViewer(null)} aria-label={tr("Close")}><FiX /></button>
             </div>
             <div className="poc-body">
-              <img src={photoViewer.url} alt={tr("Photo proof")} className="poc-preview-img" style={{ maxHeight: "60vh" }} />
+              {failedPhotos.has(photoViewer.url) ? (
+                <p className="vp-details-empty" role="status">{tr("The photo proof could not be loaded. The image file is no longer available on the server.")}</p>
+              ) : (
+                <img src={photoViewer.url} alt={tr("Photo proof")} className="poc-preview-img" style={{ maxHeight: "60vh" }} onError={() => markPhotoFailed(photoViewer.url)} />
+              )}
             </div>
           </div>
         </div>

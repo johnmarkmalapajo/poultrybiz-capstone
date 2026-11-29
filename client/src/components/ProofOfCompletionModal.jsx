@@ -7,8 +7,10 @@ import { useLanguage } from "../i18n/LanguageContext";
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // matches server/middleware/taskProofUpload.js
 const MAX_REMARKS_LENGTH = 500; // matches server/models/TaskOccurrence.js
 
+// Same types the server accepts and stores (server/middleware/taskProofUpload.js).
+const ALLOWED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const isValidImage = (file) =>
-  !!file && typeof file.type === "string" && file.type.startsWith("image/");
+  !!file && typeof file.type === "string" && ALLOWED_PHOTO_TYPES.includes(file.type);
 
 // Required Proof of Completion modal. Opened identically whether "Done" is
 // clicked from the To Do page or from the Dashboard (same component, same
@@ -114,7 +116,7 @@ export default function ProofOfCompletionModal({ task, occurrence, onClose, onSu
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept={ALLOWED_PHOTO_TYPES.join(",")}
                   onChange={handleFileChange}
                   className="poc-file-input"
                   disabled={submitting}

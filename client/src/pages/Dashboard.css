@@ -897,3 +897,12 @@
      of a shrunken 60px-wide strip beside empty space. */
   .charts-col > .chart-card > .line-wrap .trend-table { flex: none; width: 100%; max-height: 150px; overflow-y: auto; }
 }
+/* Production (Culling) and Mortality alerts from the server. They reuse the
+   Alert card rows and only add the detail lines (batch, rate, date/time). */
+.flock-alert-row { cursor: pointer; align-items: flex-start; }
+.flock-alert-msg { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.flock-alert-detail { font-size: 12px; font-weight: 500; color: var(--text-second, #6b6457); }
+.flock-alert-date { font-size: 11px; color: #999; }
+
+/* Task Time beside a To Do task (e.g. "6:00 AM"). */
+.dash-task-time { margin-left: 8px; font-size: 11px; font-weight: 700; color: #a06a1a; background: #fdf2e6; padding: 2px 8px; border-radius: 20px; white-space: nowrap; }
