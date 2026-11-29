@@ -1116,4 +1116,9 @@ export const TL_PHASE3 = {
   "No sales or expenses recorded in the previous period": "Walang naitalang benta o gastos sa nakaraang period",
   "Comparison unavailable": "Walang maihahambing",
   "The server did not send comparison data for this card.": "Walang ipinadalang comparison data ang server para sa card na ito.",
+  "Email Notifications turned ON.": "Naka-ON na ang Email Notifications.",
+  "Email Notifications turned OFF. No notification emails will be sent.": "Naka-OFF na ang Email Notifications. Walang notification email na ipapadala.",
+  "Couldn't save Email Notifications. Please try again.": "Hindi na-save ang Email Notifications. Pakisubukan ulit.",
+  "Only the Owner can change Email Notifications.": "Ang Owner lang ang puwedeng magbago ng Email Notifications.",
+  "Unable to save Email Notifications.": "Hindi ma-save ang Email Notifications.",
 };

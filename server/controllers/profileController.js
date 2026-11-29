@@ -492,6 +492,37 @@ exports.updateTextSize = async (req, res) => {
   }
 };
 
+exports.updateEmailNotifications = async (req, res) => {
+  try {
+    const { emailNotif } = req.body || {};
+    if (typeof emailNotif !== "boolean") {
+      return res.status(400).json({ success: false, message: "Email Notifications must be ON or OFF." });
+    }
+    const user = await User.findById(req.user.id).select("name role emailNotif");
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found." });
+    }
+    if (user.role !== "Owner") {
+      return res.status(403).json({ success: false, message: "Only the Owner can change Email Notifications." });
+    }
+    const changed = emailNotif !== (user.emailNotif !== false);
+    await User.updateOne({ _id: user._id }, { $set: { emailNotif } });
+    if (changed) {
+      await createAuditLog({
+        user: user.name,
+        role: user.role,
+        module: "Profile",
+        action: "Edited",
+        description: `Turned Email Notifications ${emailNotif ? "ON" : "OFF"} for PoultryBiz.`,
+      });
+    }
+    return res.json({ success: true, emailNotif });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ success: false, message: "Unable to save Email Notifications." });
+  }
+};
+
 exports.changePassword = async (req, res) => {
 
   try {

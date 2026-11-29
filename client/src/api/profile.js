@@ -18,6 +18,9 @@ export const updateMyProfile = (payload) =>
 export const updateTextSize = (textSize) =>
   apiPut(`${PATH}/text-size`, { textSize });
 
+export const updateEmailNotifications = (emailNotif) =>
+  apiPut(`${PATH}/email-notifications`, { emailNotif });
+
 // ==============================
 // CHANGE PASSWORD
 // ==============================

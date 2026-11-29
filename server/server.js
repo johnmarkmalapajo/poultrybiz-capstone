@@ -212,6 +212,7 @@ app.get("/", (req, res) => {
   res.json({
     message: "PoultryBiz API is running!",
     version: VERSION,
+    commit: process.env.RENDER_GIT_COMMIT ? process.env.RENDER_GIT_COMMIT.slice(0, 7) : null,
     baseUrl: BASE,
   });
 });

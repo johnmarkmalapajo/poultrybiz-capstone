@@ -12,6 +12,7 @@ import { updateStoredUser, TEXT_SIZES, normalizeTextSize, applyTextSize } from "
 import {
   getMyProfile,
   updateMyProfile,
+  updateEmailNotifications,
   changeMyPassword,
   uploadAvatar,
   uploadFarmLogo,
@@ -216,6 +217,27 @@ export default function AdminProfile({ embedded = false, onBack }) {
 
   const flash = (m) => { setToast(m); clearTimeout(toastRef.current); toastRef.current = setTimeout(() => setToast(""), 3000); };
 
+  const [emailSaving, setEmailSaving] = useState(false);
+  const toggleEmailNotif = async () => {
+    if (emailSaving) return;
+    const next = !form.emailNotif;
+    setEmailSaving(true);
+    setError("");
+    setForm((f) => ({ ...f, emailNotif: next }));
+    try {
+      const res = await updateEmailNotifications(next);
+      const value = typeof res?.emailNotif === "boolean" ? res.emailNotif : next;
+      setForm((f) => ({ ...f, emailNotif: value }));
+      setSaved((s) => ({ ...s, emailNotif: value }));
+      flash(value ? t("Email Notifications turned ON.") : t("Email Notifications turned OFF. No notification emails will be sent."));
+    } catch (err) {
+      setForm((f) => ({ ...f, emailNotif: !next }));
+      setError(t(err?.message || "Couldn't save Email Notifications. Please try again."));
+    } finally {
+      setEmailSaving(false);
+    }
+  };
+
 const onPickLogo = (e) => {
   const file = e.target.files?.[0];
 
@@ -392,7 +414,7 @@ const onPickLogo = (e) => {
               <div style={{ marginTop: 8 }}>
                 <div className="pf-pref-row">
                   <div className="pf-pref-text"><h4>{t("Email Notifications")}</h4><p>{t("Send PoultryBiz notifications by email to you and your Farmers. When off, no notification emails are sent; notifications still appear in the system.")}</p></div>
-                  <button className={`pf-switch ${form.emailNotif ? "on" : ""}`} onClick={() => set("emailNotif", !form.emailNotif)} aria-label={t("Toggle email notifications")} />
+                  <button className={`pf-switch ${form.emailNotif ? "on" : ""}`} onClick={toggleEmailNotif} disabled={emailSaving} aria-pressed={!!form.emailNotif} aria-label={t("Toggle email notifications")} />
                 </div>
                 <div className="pf-pref-row">
                   <div className="pf-pref-text"><h4>{t("Login Alerts")}</h4><p>{t("Get notified when a new device logs in to your account.")}</p></div>

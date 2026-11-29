@@ -11,6 +11,7 @@ const {
   getAvatarImage,
   getFarmLogoImage,
   updateTextSize,
+  updateEmailNotifications,
 } = require("../controllers/profileController");
 
 const { protect, ownerOnly } = require("../middleware/authMiddleware");
@@ -38,6 +39,8 @@ router.get("/", protect, getMyProfile);
 router.put("/", protect, updateMyProfile);
 
 router.put("/text-size", protect, updateTextSize);
+
+router.put("/email-notifications", protect, ownerOnly, updateEmailNotifications);
 
 router.get("/farm", protect, getFarmInfo);
 

@@ -62,11 +62,9 @@ const formatPhTime = (date) =>
     timeStyle: "short",
   });
 
-// The farm-wide switch. ON unless an active Owner account has turned
-// "Email Notifications" OFF (the field defaults to ON).
 async function emailNotificationsEnabled() {
-  const owners = await User.find({ role: "Owner", status: "Active", archived: { $ne: true } })
-    .select("emailNotif");
+  const owners = await User.find({ role: "Owner", archived: { $ne: true } }).select("emailNotif");
+  if (!owners.length) return false;
   return !owners.some((owner) => owner.emailNotif === false);
 }
 
@@ -155,6 +153,7 @@ const mailConfigured = () =>
   Boolean(process.env.MAIL_USER && (process.env.BREVO_API_KEY || process.env.MAIL_PASS));
 
 async function sendOne(notification, user) {
+  if (!(await emailNotificationsEnabled())) return "suppressed";
   const { subject, htmlContent } = buildEmail(notification, user);
 
   if (process.env.BREVO_API_KEY) {
@@ -177,7 +176,7 @@ async function sendOne(notification, user) {
       const body = await res.text();
       throw new Error(`Brevo API error ${res.status}: ${body}`);
     }
-    return;
+    return "sent";
   }
 
   // Fallback: Gmail SMTP (MAIL_USER + MAIL_PASS app password).
@@ -187,6 +186,7 @@ async function sendOne(notification, user) {
     subject,
     html: htmlContent,
   });
+  return "sent";
 }
 
 // Fire-and-forget entry point. Never throws.
@@ -251,6 +251,8 @@ async function sendNotificationEmail(notification) {
           `[notification-email] FAILED to ${recipients[i].email}:`,
           result.reason?.message || result.reason
         );
+      } else if (result.value === "suppressed") {
+        noteSkipped("the Owner turned Email Notifications OFF before delivery", notification.title);
       } else {
         console.log(`[notification-email] Sent to ${recipients[i].email}: "${notification.title}"`);
       }
