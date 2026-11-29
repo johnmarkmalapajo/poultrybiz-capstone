@@ -163,7 +163,13 @@ const periodText = (period, tr) => {
 }
 
 function KpiDelta({ comparison, tr }) {
-  if (!comparison) return null
+  if (!comparison) {
+    return (
+      <span className="dash-card-delta tone-neutral" title={tr("The server did not send comparison data for this card.")}>
+        {tr("Comparison unavailable")}
+      </span>
+    )
+  }
   if (!comparison.available) {
     const text = comparison.reason === "noCurrent" ? tr(comparison.note || "No current data") : tr("No previous data")
     return <span className="dash-card-delta tone-neutral" title={tr(comparison.note || "")}>{text}</span>
@@ -181,13 +187,13 @@ function KpiDelta({ comparison, tr }) {
   )
 }
 
-function Card({ title, value, icon, iconBg, status, comparison }) {
+function Card({ title, value, icon, iconBg, kpi, status, comparison }) {
   const { t: tr } = useLanguage()
   const level = status?.level && status.level !== "neutral" ? status.level : ""
   const extraNote = comparison?.available && comparison.note
     ? comparison.note
     : status?.note && !level && status.note !== comparison?.note ? status.note : ""
-  const hasKpi = Boolean(status || comparison)
+  const hasKpi = Boolean(kpi || status || comparison)
 
   return (
     <div className={`dash-card${level ? ` dash-card--${level}` : ""}${hasKpi ? " dash-card--kpi" : ""}`}>

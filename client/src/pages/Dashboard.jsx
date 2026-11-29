@@ -518,7 +518,11 @@ function Dashboard() {
     setError("");
     try {
       const json = await getDashboardSummary();
-      setData(shapeData(json?.data ?? json));
+      const payload = json?.data ?? json;
+      if (!payload?.kpis || !Object.keys(payload.kpis).length) {
+        console.warn("PoultryBiz Dashboard: the /api/v1/dashboard response has no \"kpis\" comparison data. The backend serving this page is older than the KPI update — redeploy or restart it.");
+      }
+      setData(shapeData(payload));
     } catch (err) {
       setData(EMPTY);
       setError(tr(err?.message || "Couldn't load dashboard data."));
@@ -776,6 +780,7 @@ function Dashboard() {
                 value={card.value}
                 icon={card.icon}
                 iconBg={card.iconBg}
+                kpi={card.kpi}
                 status={data.kpis?.[card.kpi]?.status}
                 comparison={data.kpis?.[card.kpi]?.comparison}
               />

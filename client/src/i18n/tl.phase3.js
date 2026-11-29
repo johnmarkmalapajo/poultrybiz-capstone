@@ -1114,4 +1114,6 @@ export const TL_PHASE3 = {
   "No sales recorded in the previous period": "Walang naitalang benta sa nakaraang period",
   "No expenses recorded in the previous period": "Walang naitalang gastos sa nakaraang period",
   "No sales or expenses recorded in the previous period": "Walang naitalang benta o gastos sa nakaraang period",
+  "Comparison unavailable": "Walang maihahambing",
+  "The server did not send comparison data for this card.": "Walang ipinadalang comparison data ang server para sa card na ito.",
 };
