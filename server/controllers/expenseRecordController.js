@@ -425,7 +425,7 @@ exports.updateExpenseRecord = async (req, res) => {
       req.params.id,
       updates,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     );
@@ -482,7 +482,7 @@ exports.archiveExpenseRecord = async (req, res) => {
         archivedAt: new Date(),
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 
@@ -535,7 +535,7 @@ exports.restoreExpenseRecord = async (req, res) => {
         archivedAt: null,
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 

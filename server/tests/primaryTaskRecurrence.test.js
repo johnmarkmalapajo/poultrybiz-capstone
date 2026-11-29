@@ -54,14 +54,13 @@ const call = async (fn, { params = {}, body = {}, query = {}, user, file } = {})
 // A real file on disk, like the one multer saves before the controller runs.
 const uploadDir = path.join(S, "uploads", "tasks");
 let fileSeq = 0;
+// Photo Proofs are uploaded to memory and stored in MongoDB (never on the
+// server's disk), so a test upload is a memory file with real JPEG bytes.
 const makeUpload = () => {
-  fs.mkdirSync(uploadDir, { recursive: true });
   fileSeq += 1;
-  const filename = `taskproof-test-${process.pid}-${fileSeq}.jpg`;
-  const p = path.join(uploadDir, filename);
-  fs.writeFileSync(p, "fake image bytes");
-  return { filename, path: p };
+  return { originalname: `proof-${fileSeq}.jpg`, mimetype: "image/jpeg", buffer: Buffer.from("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAACAAIBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=", "base64") };
 };
+const PROOF_URL_RE = /^\/uploads\/tasks\/taskproof-\d+-\d+\.jpg$/;
 const waitForUnlink = () => new Promise((r) => setTimeout(r, 100));
 const createdFiles = [];
 
@@ -97,7 +96,7 @@ async function run() {
   // 1. Owner creates and assigns a Primary Task once.
   const created = await call(tCtl.createPersonnelTask, {
     params: { id: String(personnelA._id) },
-    body: { title: "Collect eggs", description: "Morning collection", category: "Primary", module: "Flock Profile", dueDate: "2026-12-01" },
+    body: { title: "Collect eggs", description: "Morning collection", category: "Primary", module: "Flock Profile", dueDate: "2026-12-01", taskTime: "06:00" },
     user: ownerReq,
   });
   assert.strictEqual(created.statusCode, 201);
@@ -136,7 +135,7 @@ async function run() {
   });
   assert.strictEqual(otherFarmer.statusCode, 403, "Another Farmer cannot submit");
   await waitForUnlink();
-  for (const f of [blankFile, tooLongFile, otherFile]) assert.ok(!fs.existsSync(f.path), "Rejected upload is deleted");
+  assert.ok(!fs.existsSync(uploadDir) || !fs.readdirSync(uploadDir).some((f) => f.includes(`-${process.pid}-`)), "Nothing is written to disk");
   assert.strictEqual((await TaskOccurrence.findById(occD1._id)).status, "Pending", "Still Need to Do after failed attempts");
 
   // 3-4. Valid Photo Proof + Remarks -> Done.
@@ -147,7 +146,8 @@ async function run() {
   });
   assert.strictEqual(submitD1.statusCode, 200);
   assert.strictEqual(submitD1.body.occurrence.status, "Completed");
-  assert.strictEqual(submitD1.body.occurrence.photoProofUrl, `/uploads/tasks/${goodD1.filename}`);
+  assert.match(submitD1.body.occurrence.photoProofUrl, PROOF_URL_RE);
+  const proofD1Url = submitD1.body.occurrence.photoProofUrl;
   assert.strictEqual(String(submitD1.body.occurrence.submittedBy), String(farmerA._id));
   step(3, "Farmer submits valid Photo Proof + Remarks");
   step(4, "The task becomes Done");
@@ -159,8 +159,9 @@ async function run() {
   });
   assert.strictEqual(dup.statusCode, 409, "Second submission for the same day rejected");
   await waitForUnlink();
-  assert.ok(!fs.existsSync(dupFile.path), "Duplicate upload is deleted");
-  assert.ok(fs.existsSync(goodD1.path), "The accepted photo is kept");
+  const keptD1 = await TaskOccurrence.findById(occD1._id).select("+photoProofImage").lean();
+  assert.strictEqual(keptD1.photoProofUrl, proofD1Url, "The accepted photo is kept (not overwritten by the duplicate)");
+  assert.strictEqual(keptD1.photoProofImage.size, goodD1.buffer.length, "Stored permanently in MongoDB");
   const afterDup = await TaskOccurrence.findById(occD1._id);
   assert.strictEqual(afterDup.remarks, "Collected 120 eggs", "Original submission not overwritten");
 
@@ -196,7 +197,7 @@ async function run() {
   });
   assert.strictEqual(stale.statusCode, 409, "Yesterday's occurrence cannot be submitted after midnight");
   await waitForUnlink();
-  assert.ok(!fs.existsSync(staleFile.path));
+  assert.ok(staleFile.buffer.length > 0);
   assert.strictEqual((await TaskOccurrence.findById(occD2._id)).status, "Pending");
 
   // 7. New Photo Proof + Remarks for the new day.
@@ -224,7 +225,7 @@ async function run() {
   const rowD1 = rows.find((r) => r.occurrenceDate === D1);
   assert.strictEqual(rowD1.taskName, "Collect eggs", "Snapshot keeps the name at submission time");
   assert.strictEqual(rowD1.remarks, "Collected 120 eggs");
-  assert.strictEqual(rowD1.photoProofUrl, `/uploads/tasks/${goodD1.filename}`);
+  assert.strictEqual(rowD1.photoProofUrl, proofD1Url);
   assert.strictEqual(rowD1.category, "Primary");
   assert.ok(rowD1.farmerName && rowD1.submittedAt);
   const forbidden = await call(tCtl.getTaskOccurrenceHistory, { params: { id: String(personnelA._id) }, user: farmerBReq });
@@ -318,14 +319,14 @@ async function run() {
   });
   assert.strictEqual(inactiveSubmit.statusCode, 409, "Deactivated task refuses new completions");
   await waitForUnlink();
-  assert.ok(!fs.existsSync(inactiveFile.path));
+  assert.ok(inactiveFile.buffer.length > 0);
   step(16, "Repeated / stale / inactive submissions never create duplicate completion records");
 
   // 17. Secondary and Personal tasks do not reset daily.
   setPhTime("2026-11-16", "09:00:00");
   const sec = await call(tCtl.createPersonnelTask, {
     params: { id: String(personnelA._id) },
-    body: { title: "Fix fence", category: "Secondary", dueDate: "2026-12-31" },
+    body: { title: "Fix fence", category: "Secondary", dueDate: "2026-12-31", taskTime: "09:00" },
     user: ownerReq,
   });
   mine = await call(tCtl.getMyTasksToday, { user: farmerAReq });

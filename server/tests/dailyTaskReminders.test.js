@@ -49,14 +49,13 @@ const call = async (fn, { params = {}, body = {}, query = {}, user, file } = {})
 
 const uploadDir = path.join(S, "uploads", "tasks");
 const createdFiles = [];
-const makeUpload = () => {
-  fs.mkdirSync(uploadDir, { recursive: true });
-  const filename = `taskproof-remindertest-${process.pid}-${createdFiles.length}.jpg`;
-  const p = path.join(uploadDir, filename);
-  fs.writeFileSync(p, "fake image bytes");
-  createdFiles.push(p);
-  return { filename, path: p };
-};
+// Photo Proofs are uploaded to memory and stored in MongoDB (never on the
+// server's disk): a test upload is a memory file with real JPEG bytes.
+const makeUpload = () => ({
+  originalname: "proof.jpg",
+  mimetype: "image/jpeg",
+  buffer: Buffer.from("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAACAAIBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=", "base64"),
+});
 
 let seq = 0;
 const makeUser = async (role) => {
@@ -95,8 +94,12 @@ async function run() {
 
   setPhTime(D1, "08:00:00");
   const mk = async (personnel, body) => {
-    const r = await call(tCtl.createPersonnelTask, { params: { id: String(personnel._id) }, body, user: ownerReq });
+    const r = await call(tCtl.createPersonnelTask, { params: { id: String(personnel._id) }, body: { taskTime: "06:00", ...body }, user: ownerReq });
     assert.strictEqual(r.statusCode, 201, JSON.stringify(r.body));
+    // This start-of-day Daily Task Reminder now only covers tasks saved
+    // before Task Time existed (tasks with a Task Time are reminded AT that
+    // time by the Task Scheduler), so these test tasks are made legacy ones.
+    await PersonnelTask.updateOne({ _id: r.body.task._id }, { $set: { taskTime: null } });
     return String(r.body.task._id);
   };
   const primaryId = await mk(pA, { title: "Collect eggs", category: "Primary", module: "Flock Profile" });

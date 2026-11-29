@@ -9,6 +9,7 @@ const { assertNoDependencies } = require("./dependencyController");
 const PersonnelTask = require("../models/PersonnelTask");
 const TaskOccurrence = require("../models/TaskOccurrence");
 const { phToday } = require("../utils/dateGuard");
+const { formatTaskTime } = require("../utils/taskReminders");
 const Attendance = require("../models/Attendance");
 
 exports.createPersonnel = async (req, res) => {
@@ -150,7 +151,7 @@ exports.updatePersonnel = async (req, res) => {
       req.params.id,
       updates,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     ).populate("user");
@@ -361,10 +362,12 @@ exports.getAllAssignedTasks = async (req, res) => {
       })
       .sort({ createdAt: -1 });
 
+    // The Owner sees every task; a Farmer only the tasks assigned to their
+    // own Personnel record -- never another Farmer's.
     const visibleTasks =
       req.user.role === "Owner"
         ? tasks
-        : tasks.filter((task) => task.personnel?.user?.role !== "Owner");
+        : tasks.filter((task) => String(task.personnel?.user?._id) === String(req.user.id));
 
     // Completion of an assigned task is recorded on its occurrence (Proof of
     // Completion), not on the task: a Primary task is done for the day when
@@ -404,9 +407,9 @@ exports.getAllAssignedTasks = async (req, res) => {
       // deactivated task could never be reactivated from that page.
       category: task.category || "Secondary",
       active: task.active !== false,
-      estimatedDuration: (task.estimatedDuration && task.estimatedDuration.value != null)
-        ? { value: task.estimatedDuration.value, unit: task.estimatedDuration.unit || "minutes" }
-        : null,
+      taskTime: task.taskTime || null,
+      taskTimeLabel: formatTaskTime(task.taskTime) || null,
+      changeHistory: task.changeHistory || [],
       dateCreated: task.createdAt,
 
       assignedDate: task.assignedDate,

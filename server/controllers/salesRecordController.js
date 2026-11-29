@@ -495,7 +495,7 @@ exports.archiveSalesRecord = async (req, res) => {
     const record = await SalesRecord.findByIdAndUpdate(
       req.params.id,
       { isArchived: true, archivedAt: new Date() },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!record) {
@@ -538,7 +538,7 @@ exports.restoreSalesRecord = async (req, res) => {
     const record = await SalesRecord.findByIdAndUpdate(
       req.params.id,
       { isArchived: false, archivedAt: null },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!record) {

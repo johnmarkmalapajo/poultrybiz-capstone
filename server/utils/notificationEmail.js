@@ -8,6 +8,23 @@
 //   - userId null, roles empty -> everyone
 //   - a Farmer never gets a notification outside FARMER_ALLOWED_CATEGORIES
 //
+// WHETHER any email is sent at all is decided by ONE farm-wide setting: the
+// Owner's "Email Notifications" switch (User.emailNotif of the Owner
+// account, Settings -> My Profile; only the Owner can change it -- see
+// profileController.updateMyProfile). ON: every notification's email goes
+// to its recipients (Owner and/or Farmers). OFF: no notification email is
+// sent to anyone, for every notification type, whether it comes from a
+// request, a scheduled job or a background check. It is read at send time,
+// so a change applies to the very next notification. In-app notifications,
+// Dashboard alerts and Notification History are never affected by it.
+// Farmers have no email preference of their own.
+//
+// Every in-app notification is created through
+// notificationController.createNotification, which is the only caller of
+// sendNotificationEmail -- so every notification type follows this switch
+// and a notification that already exists (same sourceId: a re-run job, a
+// restart, a repeated trigger) never sends a second email.
+//
 // How the email is sent:
 //   1. Brevo API (BREVO_API_KEY + MAIL_USER) -- same as "Forgot Password".
 //      Use this on Render/production (plain HTTPS, never blocked).
@@ -45,12 +62,21 @@ const formatPhTime = (date) =>
     timeStyle: "short",
   });
 
-// Works out the users who should receive this notification by email.
+// The farm-wide switch. ON unless an active Owner account has turned
+// "Email Notifications" OFF (the field defaults to ON).
+async function emailNotificationsEnabled() {
+  const owners = await User.find({ role: "Owner", status: "Active", archived: { $ne: true } })
+    .select("emailNotif");
+  return !owners.some((owner) => owner.emailNotif === false);
+}
+
+// Works out the users who should receive this notification by email (the
+// same people who see it in the system). The Owner's switch is checked
+// separately, before this, in sendNotificationEmail.
 async function resolveRecipients(notification) {
   const baseFilter = {
     status: "Active",
     archived: { $ne: true },
-    emailNotif: { $ne: false }, // respect the user's "Email notifications" toggle
     email: { $exists: true, $ne: "" },
   };
 
@@ -100,8 +126,8 @@ function buildEmail(notification, user) {
       }
 
       <p style="color:#888;font-size:12px;">
-        You are receiving this because email notifications are turned on for your PoultryBiz account.
-        You can turn them off anytime in your profile settings.
+        You are receiving this because the farm Owner has turned on email notifications for PoultryBiz.
+        The Owner can turn them off anytime in Settings &rsaquo; My Profile.
       </p>
     </div>
   `;
@@ -164,14 +190,44 @@ async function sendOne(notification, user) {
 }
 
 // Fire-and-forget entry point. Never throws.
+// Skipped emails are logged as ONE summary per minute instead of one line
+// per notification (a job that creates many notifications while email is
+// OFF used to print a line for each). Nothing else changes: every skipped
+// notification is still saved and shown in the app.
+const skipped = new Map(); // reason -> Map(title -> count)
+let skipTimer = null;
+function flushSkipped() {
+  skipTimer = null;
+  for (const [reason, titles] of skipped) {
+    const total = [...titles.values()].reduce((a, b) => a + b, 0);
+    const list = [...titles].map(([t, n]) => `"${t}" x${n}`).join(", ");
+    console.log(`[notification-email] ${total} email(s) not sent -- ${reason}: ${list}. In-app notifications were created normally.`);
+  }
+  skipped.clear();
+}
+function noteSkipped(reason, title) {
+  if (!skipped.has(reason)) skipped.set(reason, new Map());
+  const titles = skipped.get(reason);
+  titles.set(title, (titles.get(title) || 0) + 1);
+  if (!skipTimer) {
+    skipTimer = setTimeout(flushSkipped, 60 * 1000);
+    skipTimer.unref?.();
+  }
+}
+
 async function sendNotificationEmail(notification) {
   try {
     if (!notification) return;
 
+    // The Owner's Email Notifications switch, read at send time. OFF stops
+    // the email only -- the in-app notification is already saved.
+    if (!(await emailNotificationsEnabled())) {
+      noteSkipped("the Owner has turned Email Notifications OFF", notification.title);
+      return;
+    }
+
     if (!mailConfigured()) {
-      console.warn(
-        "Notification email skipped: set MAIL_USER plus either BREVO_API_KEY or MAIL_PASS."
-      );
+      noteSkipped("email is not configured (set MAIL_USER plus either BREVO_API_KEY or MAIL_PASS)", notification.title);
       return;
     }
 
@@ -179,7 +235,7 @@ async function sendNotificationEmail(notification) {
     if (!recipients.length) {
       console.log(
         `[notification-email] No eligible recipients for "${notification.title}" ` +
-          "(check user status is Active and Email notifications is ON)."
+          "(recipients must be Active, not archived and have an email address)."
       );
       return;
     }
@@ -207,5 +263,7 @@ async function sendNotificationEmail(notification) {
 module.exports = {
   sendNotificationEmail,
   resolveRecipients,
+  emailNotificationsEnabled,
+  flushSkippedEmailLog: flushSkipped,
   FARMER_ALLOWED_CATEGORIES,
 };

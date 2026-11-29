@@ -36,10 +36,11 @@ const to = () => sent.map((s) => s.to).sort();
     await sendNotificationEmail({ title: "New signup", description: "x", category: "user", priority: "Normal", type: "alert", roles: ["Owner"], userId: null });
     assert.deepStrictEqual(to(), ["owner@x.com"]);
   });
-  await test("Owner+Farmer broadcast, farmer-allowed category -> Owner + active opted-in Farmer only", async () => {
+  await test("Owner+Farmer broadcast, farmer-allowed category -> Owner + active Farmers only", async () => {
     await sendNotificationEmail({ title: "Egg low", description: "x", category: "egg", priority: "Critical", type: "alert", roles: ["Owner", "Farmer"], userId: null });
-    assert.deepStrictEqual(to(), ["f1@x.com", "owner@x.com"]);
-    assert.ok(sent[0].subject.includes("[Critical]"));
+    assert.deepStrictEqual(to(), ["f1@x.com", "f2@x.com", "owner@x.com"]);
+    // The subject is "<title> — PoultryBiz" (there is no priority tag).
+    assert.ok(sent[0].subject.startsWith("Egg low"));
   });
   await test("Owner+Farmer broadcast, non-farmer category (sales) -> Owner only", async () => {
     await sendNotificationEmail({ title: "Sale", description: "x", category: "sales", priority: "Normal", type: "alert", roles: ["Owner", "Farmer"], userId: null });
@@ -49,13 +50,24 @@ const to = () => sent.map((s) => s.to).sort();
     await sendNotificationEmail({ title: "Task", description: "x", category: "task", priority: "Normal", type: "reminder", roles: [], userId: "f1" });
     assert.deepStrictEqual(to(), ["f1@x.com"]);
   });
-  await test("Personal to farmer with opt-out -> nobody", async () => {
+  // Farmers have no email preference of their own: only the Owner's
+  // Email Notifications switch decides (farm-wide).
+  await test("Farmer's own emailNotif flag is not a preference -> still emailed while the Owner's switch is ON", async () => {
     await sendNotificationEmail({ title: "Task", description: "x", category: "task", priority: "Normal", type: "reminder", roles: [], userId: "f2" });
+    assert.deepStrictEqual(to(), ["f2@x.com"]);
+  });
+  await test("Owner's switch OFF -> no email to anyone (Owner, Farmers, personal or broadcast)", async () => {
+    users[0].emailNotif = false;
+    const log = console.log; console.log = () => {};
+    await sendNotificationEmail({ title: "Hello", description: "x", category: "health", priority: "Normal", type: "alert", roles: [], userId: null });
+    await sendNotificationEmail({ title: "Task", description: "x", category: "task", priority: "Normal", type: "reminder", roles: [], userId: "f1" });
+    await sendNotificationEmail({ title: "New signup", description: "x", category: "user", priority: "Normal", type: "alert", roles: ["Owner"], userId: null });
+    console.log = log; users[0].emailNotif = true;
     assert.deepStrictEqual(to(), []);
   });
   await test("Empty roles (everyone) -> Owner + eligible Farmer", async () => {
     await sendNotificationEmail({ title: "Hello", description: "x", category: "health", priority: "Normal", type: "alert", roles: [], userId: null });
-    assert.deepStrictEqual(to(), ["f1@x.com", "owner@x.com"]);
+    assert.deepStrictEqual(to(), ["f1@x.com", "f2@x.com", "owner@x.com"]);
   });
   await test("HTML is escaped + link uses first CLIENT_URL", async () => {
     await sendNotificationEmail({ title: "<b>x</b>", description: "a & b", category: "egg", priority: "Normal", type: "alert", roles: ["Owner"], userId: null });

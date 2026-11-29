@@ -8,6 +8,16 @@ const Archive = require("../models/Archive");
 const { createArchiveEntry } = require("./archiveController");
 const { canUseCategory } = require("../utils/moduleRegistry");
 const { phToday } = require("../utils/dateGuard");
+const {
+  parseTaskTime,
+  formatTaskTime,
+  phLongDate,
+  phClock,
+  taskSnapshot,
+  buildChangeEntry,
+  recordTaskChange,
+  upsertTaskOccurrence,
+} = require("../utils/taskReminders");
 const path = require("path");
 const { detectImageType, sendStoredImage } = require("./profileController");
 
@@ -27,33 +37,30 @@ const isOwnerAssigned = (task) => !task.linkedPersonalTodo;
 
 const OWNER_ONLY_TASK_MESSAGE = "Only the Owner can manage tasks assigned by the Owner.";
 
-// Removes a Photo Proof that multer already saved to disk when the
-// submission it belongs to is rejected, so a failed or duplicate
-// submission never leaves an orphaned file behind.
+// A Farmer may only read the task list of their OWN Personnel record (never
+// another Farmer's tasks); the Owner may read anyone's. Enforced here, not
+// just by hiding pages in the UI.
+async function canReadPersonnelTasks(req, personnelId) {
+  if (req.user.role === "Owner") return true;
+  const own = await Personnel.findOne({ user: req.user.id }).select("_id").lean();
+  return Boolean(own && String(own._id) === String(personnelId));
+}
+
+// Task Time for the API: "HH:mm" plus its 12-hour label.
+const taskTimeFields = (task) => ({
+  taskTime: task.taskTime || null,
+  taskTimeLabel: formatTaskTime(task.taskTime) || null,
+});
+
+// Removes a Photo Proof file left on disk when its submission is rejected.
+// New uploads are kept in memory (middleware/taskProofUpload.js), so there
+// is normally nothing to remove; kept for safety.
 function discardUploadedProof(file) {
   if (!file?.path) return;
   fs.unlink(file.path, () => {});
 }
 
-// Estimated Duration: how long the task is expected to take. Optional and
-// applies to EVERY category, including Primary. Distinct from Due Date (a
-// deadline) -- never auto-completes or expires a task. Returns null when
-// omitted/empty, or { value, unit } when provided; throws a 400 taskError
-// on an invalid shape or a non-positive value.
-function parseEstimatedDuration(raw) {
-  if (raw === undefined || raw === null || raw === "") return null;
-  if (typeof raw !== "object" || Array.isArray(raw)) {
-    throw taskError(400, "Estimated Duration must include a value and a unit.");
-  }
-  const { value, unit } = raw;
-  if (value === undefined || value === null || value === "") return null;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) {
-    throw taskError(400, "Estimated Duration must be a positive number.");
-  }
-  const u = ["minutes", "hours"].includes(unit) ? unit : "minutes";
-  return { value: n, unit: u };
-}
+const PROOF_EXT = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif" };
 
 // Due Date: an optional calendar deadline. Never applicable to Primary
 // tasks (perpetually recurring); optional for Secondary. Returns null when
@@ -91,33 +98,18 @@ async function getOrCreateOccurrence(task) {
   return upsertOccurrence(task, phToday());
 }
 
-async function upsertOccurrence(task, occurrenceDate) {
-  try {
-    return await TaskOccurrence.findOneAndUpdate(
-      { task: task._id, occurrenceDate },
-      {
-        $setOnInsert: {
-          task: task._id,
-          personnel: task.personnel,
-          category: task.category,
-          occurrenceDate,
-          status: "Pending",
-        },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-  } catch (err) {
-    if (err?.code === 11000) {
-      // Lost the upsert race to a concurrent request; the row now exists.
-      const winner = await TaskOccurrence.findOne({ task: task._id, occurrenceDate });
-      if (winner) return winner;
-    }
-    throw err;
-  }
-}
+// Shared with the task scheduler (utils/taskReminders.js).
+const upsertOccurrence = upsertTaskOccurrence;
 
 exports.getPersonnelTasks = async (req, res) => {
   try {
+    if (!(await canReadPersonnelTasks(req, req.params.id))) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only view your own tasks.",
+      });
+    }
+
     const tasks = await PersonnelTask.find({
   personnel: req.params.id,
 })
@@ -160,11 +152,10 @@ exports.getPersonnelTasks = async (req, res) => {
     active: task.active !== false,
     assignedDate: task.assignedDate,
     dueDate: task.dueDate,
-    estimatedDuration: (task.estimatedDuration && task.estimatedDuration.value != null)
-      ? { value: task.estimatedDuration.value, unit: task.estimatedDuration.unit || "minutes" }
-      : null,
+    ...taskTimeFields(task),
     status: task.status,
     occurrenceStatus: occurrenceFor(task)?.status || null,
+    changeHistory: task.changeHistory || [],
     occurrenceCompletedAt: occurrenceFor(task)?.submittedAt || null,
     remarks: task.remarks,
     assignedBy: task.assignedBy?.name || "Unknown",
@@ -193,6 +184,13 @@ exports.getPersonnelTasks = async (req, res) => {
 
 exports.getPersonnelTask = async (req, res) => {
   try {
+    if (!(await canReadPersonnelTasks(req, req.params.id))) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only view your own tasks.",
+      });
+    }
+
     const task = await PersonnelTask.findOne({
       _id: req.params.taskId,
       personnel: req.params.id,
@@ -277,8 +275,9 @@ exports.createPersonnelTask = async (req, res) => {
       });
     }
 
-    // Estimated Duration applies to every category, including Primary.
-    const estimatedDuration = parseEstimatedDuration(req.body.estimatedDuration);
+    // Task Time (the exact time the task should be done) is required for
+    // every category, including Primary.
+    const taskTime = parseTaskTime(req.body.taskTime, { required: true });
 
     // Due Date is never applicable to Primary tasks (perpetually
     // recurring); optional for Secondary.
@@ -294,7 +293,8 @@ exports.createPersonnelTask = async (req, res) => {
   work: req.body.title || req.body.work,
   category: taskCategory,
   active: true,
-  estimatedDuration,
+  taskTime,
+  taskTimeSetAt: new Date(),
 
   description: req.body.description || "",
   assignedDate: req.body.assignedDate || new Date(),
@@ -313,7 +313,7 @@ await createAuditLog({
 if (personnel.user?._id) {
   await createNotification({
     title: taskCategory === "Primary" ? "New Primary Task" : "New Secondary Task",
-    description: `${req.user.name} assigned you a new ${taskCategory.toLowerCase()} task: "${task.work}".`,
+    description: `${req.user.name} assigned you a new ${taskCategory.toLowerCase()} task: "${task.work}" (Task Time: ${formatTaskTime(task.taskTime)}).`,
     category: "task",
     type: "alert",
     userId: personnel.user._id,
@@ -372,6 +372,18 @@ exports.updatePersonnelTask = async (req, res) => {
 
     const updateData = { ...req.body };
 
+    // Fields that are never set through this endpoint: Estimated Duration
+    // was replaced by Task Time; the history and reminder bookkeeping are
+    // written only by the server.
+    delete updateData.estimatedDuration;
+    delete updateData.changeHistory;
+    delete updateData.taskTimeSetAt;
+    delete updateData.lastReminderDay;
+    if (updateData.title !== undefined && updateData.work === undefined) updateData.work = updateData.title;
+    delete updateData.title;
+
+    const previousSnapshot = taskSnapshot(existing, { kind: "Assigned", farmerName: existing.personnel?.user?.name });
+
     // Date Created is backend-generated and must never be overwritten by an
     // edit, however it arrives in the request body; "_id" is likewise never
     // something a PATCH-style body should be allowed to touch.
@@ -422,10 +434,12 @@ exports.updatePersonnelTask = async (req, res) => {
       }
     }
 
-    // Estimated Duration applies to every category, including Primary --
-    // validate it whenever it's sent.
-    if (updateData.estimatedDuration !== undefined) {
-      updateData.estimatedDuration = parseEstimatedDuration(updateData.estimatedDuration);
+    // Task Time: validated whenever it is sent, and cannot be cleared.
+    // Changing it restarts the reminder schedule from the new time (see
+    // utils/taskReminders.js): one reminder per day, so no duplicates.
+    if (updateData.taskTime !== undefined) {
+      updateData.taskTime = parseTaskTime(updateData.taskTime, { required: true });
+      if (updateData.taskTime !== (existing.taskTime || null)) updateData.taskTimeSetAt = new Date();
     }
 
     // Due Date is never applicable to Primary tasks. Force it back to null
@@ -463,7 +477,7 @@ exports.updatePersonnelTask = async (req, res) => {
       req.params.taskId,
       updateData,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     );
@@ -474,6 +488,22 @@ exports.updatePersonnelTask = async (req, res) => {
         message: "Task not found.",
       });
     }
+
+    // Modification history: previous and updated values, only when
+    // something actually changed.
+    await recordTaskChange(
+      PersonnelTask,
+      task._id,
+      buildChangeEntry(
+        previousSnapshot,
+        taskSnapshot(task, {
+          kind: "Assigned",
+          farmerName: reassignedTo ? reassignedTo.user?.name : existing.personnel?.user?.name,
+        }),
+        req.user
+      ),
+      { module: "To Do" }
+    );
 
     await createAuditLog({
       req,
@@ -766,6 +796,9 @@ exports.getMyTasksToday = async (req, res) => {
       personnel: personnel._id,
       archived: false,
       active: { $ne: false },
+      // A personal task's internal mirror record is not an assigned task:
+      // it is listed once, under My Tasks (from PersonalTodo).
+      linkedPersonalTodo: null,
     }).sort({ createdAt: -1 });
 
     const result = [];
@@ -778,10 +811,9 @@ exports.getMyTasksToday = async (req, res) => {
         type: task.module,
         category: task.category || "Secondary",
         dueDate: task.dueDate,
-        estimatedDuration: (task.estimatedDuration && task.estimatedDuration.value != null)
-          ? { value: task.estimatedDuration.value, unit: task.estimatedDuration.unit || "minutes" }
-          : null,
+        ...taskTimeFields(task),
         dateCreated: task.createdAt,
+        changeHistory: task.changeHistory || [],
         occurrence: {
           _id: occurrence._id,
           occurrenceDate: occurrence.occurrenceDate,
@@ -835,6 +867,9 @@ exports.submitTaskOccurrence = async (req, res) => {
     if (occurrence.status === "Completed") {
       throw taskError(409, "Proof of Completion has already been submitted for this occurrence.");
     }
+    // An Overdue Secondary task can still be submitted (it then becomes
+    // Completed). An Overdue Primary occurrence is a day that has ended --
+    // the check below sends the Farmer to today's occurrence instead.
 
     const remarks = (req.body.remarks || "").trim();
     if (!remarks) {
@@ -868,30 +903,38 @@ exports.submitTaskOccurrence = async (req, res) => {
       throw taskError(409, "A new day has started. Refresh your To Do list to submit today's task.");
     }
 
-    const photoProofUrl = `/uploads/tasks/${req.file.filename}`;
-
-    // A copy of the photo's bytes is also saved on the occurrence, so the
-    // proof can still be shown after the server's disk is wiped (Render
-    // clears uploads/ on every redeploy / restart). Submission rules are
-    // unchanged: the copy is only kept when the file is a real JPG / PNG /
-    // WEBP / GIF image (checked by its content).
-    let photoBytes = null;
-    try { photoBytes = fs.readFileSync(req.file.path); } catch { photoBytes = null; }
+    // The photo is stored permanently in MongoDB on this occurrence (not
+    // on the server's temporary disk). Its type is checked from the file's
+    // actual content; anything that is not a real JPG / PNG / WEBP / GIF is
+    // refused and the task stays as it was -- a submission is never
+    // accepted without a stored proof.
+    const photoBytes = req.file.buffer || null;
     const photoType = detectImageType(photoBytes);
-    const photoProofImage = photoType
-      ? { data: photoBytes, contentType: photoType, size: photoBytes.length }
-      : undefined;
+    if (!photoType) {
+      throw taskError(400, "The Photo Proof is not a valid JPG, PNG, WEBP or GIF image. Please choose another photo.");
+    }
+    const fileName = `taskproof-${Date.now()}-${Math.round(Math.random() * 1e9)}${PROOF_EXT[photoType]}`;
+    // Served by GET /uploads/tasks/<file> straight from the database
+    // (serveTaskProofImage), so it survives restarts and redeploys.
+    const photoProofUrl = `/uploads/tasks/${fileName}`;
+    const photoProofImage = {
+      data: photoBytes,
+      contentType: photoType,
+      size: photoBytes.length,
+      originalName: String(req.file.originalname || "").slice(0, 200),
+      uploadedAt: new Date(),
+    };
 
     // Atomic, condition-guarded update: only succeeds if this occurrence
     // was still Pending at the moment of the write, so two near-simultaneous
     // submissions for the same occurrence can never both "succeed".
     const updated = await TaskOccurrence.findOneAndUpdate(
-      { _id: occurrence._id, status: "Pending" },
+      { _id: occurrence._id, status: { $in: ["Pending", "Overdue"] } },
       {
         $set: {
           status: "Completed",
           photoProofUrl,
-          ...(photoProofImage ? { photoProofImage } : {}),
+          photoProofImage,
           remarks,
           submittedAt: new Date(),
           submittedBy: req.user.id,
@@ -899,7 +942,7 @@ exports.submitTaskOccurrence = async (req, res) => {
           taskDescription: task?.description || "",
         },
       },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updated) {
@@ -917,9 +960,13 @@ exports.submitTaskOccurrence = async (req, res) => {
       // Points at the exact submission (the completed occurrence), so the
       // notification's View opens it in Personnel -> Task History. The
       // sourceId makes it one notification per submission.
+      const submittedAt = updated.submittedAt || new Date();
       await createNotification({
         title: `${occurrence.category} Task Completed`,
-        description: `${req.user.name} submitted Proof of Completion for "${task?.work || "a task"}".`,
+        description:
+          `Farmer ${req.user.name} has completed the task: ${task?.work || "a task"}. ` +
+          `Category: ${occurrence.category} Task · Date Completed: ${phLongDate(submittedAt)} · ` +
+          `Submission Time: ${phClock(submittedAt)} · Status: Completed`,
         category: "task",
         type: "alert",
         userId: task.assignedBy,
@@ -1082,15 +1129,16 @@ exports.migrateTaskProofImages = async () => {
   const pending = await TaskOccurrence.find({
     photoProofUrl: /^\/uploads\/tasks\//,
     $or: [{ photoProofImage: { $exists: false } }, { "photoProofImage.size": { $in: [0, null] } }],
-  }).select("photoProofUrl");
+  }).select("photoProofUrl occurrenceDate");
   let imported = 0;
   let missing = 0;
+  const unrecoverable = [];
   for (const occ of pending) {
     const file = path.join(__dirname, "..", occ.photoProofUrl.replace(/^\/+/, ""));
     let buffer = null;
     try { buffer = fs.readFileSync(file); } catch { buffer = null; }
     const contentType = detectImageType(buffer);
-    if (!contentType) { missing += 1; continue; }
+    if (!contentType) { missing += 1; unrecoverable.push(occ); continue; }
     await TaskOccurrence.updateOne(
       { _id: occ._id },
       { $set: { photoProofImage: { data: buffer, contentType, size: buffer.length } } }
@@ -1100,5 +1148,14 @@ exports.migrateTaskProofImages = async () => {
   if (imported || missing) {
     console.log(`Task photo proofs: ${imported} saved to the database, ${missing} file(s) already missing from disk.`);
   }
-  return { imported, missing };
+  // Same list on every start (they cannot be recovered, and their records
+  // are deliberately kept): name them so they can be checked by hand.
+  if (unrecoverable.length) {
+    console.log(
+      "Task photo proofs not recoverable (no file on this server and no database copy; records kept, " +
+        "the photo shows as unavailable): " +
+        unrecoverable.map((o) => `${o._id} ${o.occurrenceDate || ""} ${o.photoProofUrl}`).join("; ")
+    );
+  }
+  return { imported, missing, unrecoverable: unrecoverable.map((o) => String(o._id)) };
 };

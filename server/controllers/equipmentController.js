@@ -277,7 +277,7 @@ exports.updateEquipment = async (req, res) => {
       req.params.id,
       finalUpdates,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     ).populate(CUSTODIAN_POPULATE);
@@ -329,7 +329,7 @@ exports.archiveEquipment = async (req, res) => {
         archivedAt: new Date(),
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 
@@ -381,7 +381,7 @@ exports.restoreEquipment = async (req, res) => {
         archivedAt: null,
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 

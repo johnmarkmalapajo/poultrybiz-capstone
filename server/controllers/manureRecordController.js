@@ -150,7 +150,7 @@ exports.updateManureRecord = async (req, res) => {
       req.params.id,
       updatePayload,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     );
@@ -194,7 +194,7 @@ exports.archiveManureRecord = async (req, res) => {
         archivedAt: new Date(),
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 
@@ -246,7 +246,7 @@ exports.restoreManureRecord = async (req, res) => {
         archivedAt: null,
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 

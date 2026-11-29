@@ -390,7 +390,7 @@ exports.updateFeedConsumption = async (req, res) => {
         sackWeightKg,
       },
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     );
@@ -429,7 +429,7 @@ exports.archiveFeedConsumption = async (req, res) => {
         archivedAt: new Date(),
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 
@@ -481,7 +481,7 @@ exports.restoreFeedConsumption = async (req, res) => {
         archivedAt: null,
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 

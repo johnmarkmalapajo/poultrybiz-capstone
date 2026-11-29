@@ -1,42 +1,33 @@
 const multer = require("multer");
-const path = require("path");
-const fs = require("fs");
 
-// Mirrors middleware/receiptUpload.js's established disk-storage pattern so
-// the new Task Proof-of-Completion upload reuses the same conventions
-// (dedicated uploads/<thing> directory, timestamp+random filename, type and
-// size filtering) rather than inventing a new one.
-const uploadDir = path.join(__dirname, "..", "uploads", "tasks");
-
-const storage = multer.diskStorage({
-  destination(req, file, cb) {
-    fs.mkdirSync(uploadDir, { recursive: true });
-    cb(null, uploadDir);
-  },
-
-  filename(req, file, cb) {
-    const ext = path.extname(file.originalname);
-
-    cb(
-      null,
-      `taskproof-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`
-    );
-  },
-});
+// Task Photo Proof of Completion upload.
+//
+// The photo is kept in memory only for the request and then saved in
+// MongoDB on its task occurrence (TaskOccurrence.photoProofImage) -- the
+// same permanent storage PoultryBiz already uses for profile pictures and
+// the farm logo. Nothing is written to the server's disk: Render's disk
+// (uploads/) is temporary and is wiped on every redeploy / restart, which
+// is how older proofs (saved only as files) were lost.
+//
+// Only real image types are accepted here (and the controller checks the
+// file's actual content too), up to 5 MB -- well under MongoDB's 16 MB
+// document limit.
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 const fileFilter = (req, file, cb) => {
-  if (file.mimetype.startsWith("image/")) {
+  if (ALLOWED_TYPES.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error("Only image files are allowed for Photo Proof of Completion."), false);
+    cb(new Error("Only JPG, PNG, WEBP or GIF images are allowed for Photo Proof of Completion."), false);
   }
 };
 
 const uploadTaskProof = multer({
-  storage,
+  storage: multer.memoryStorage(),
   fileFilter,
   limits: {
     fileSize: 5 * 1024 * 1024,
+    files: 1,
   },
 });
 

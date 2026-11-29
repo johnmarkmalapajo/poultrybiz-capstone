@@ -203,7 +203,7 @@ exports.updateWasteRecord = async (req, res) => {
       req.params.id,
       { ...rest, wasteType: resolved.wasteType, disposalMethod: resolved.disposalMethod },
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     );
@@ -251,7 +251,7 @@ exports.archiveWasteRecord = async (req, res) => {
         archivedAt: new Date(),
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 
@@ -307,7 +307,7 @@ exports.restoreWasteRecord = async (req, res) => {
         archivedAt: null,
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 

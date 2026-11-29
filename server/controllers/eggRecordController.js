@@ -3,7 +3,7 @@ const Flock = require("../models/Flock");
 const Notification = require("../models/Notification");
 const { createAuditLog } = require("./auditController");
 const { createArchiveEntry } = require("./archiveController");
-const { createNotification } = require("./notificationController");
+const { createNotification, refreshFlockAlerts } = require("./notificationController");
 const Archive = require("../models/Archive");
 
 const localToday = () => {
@@ -70,10 +70,13 @@ function computeEggStats(data, currentBirds) {
 
 async function evaluateProductionAlert(record) {
   const sourceId = `egg_lowprod_${record._id}`;
-  await Notification.deleteOne({ sourceId });
+  const existing = await Notification.findOne({ sourceId }).select("title description");
 
   const rate = Number(record.henDayPercent) || 0;
-  if (rate >= 100) return;
+  if (rate >= 100) {
+    if (existing) await Notification.deleteOne({ _id: existing._id });
+    return;
+  }
 
   let title = `Egg production is below normal for Batch ${record.batchId}.`;
   if (rate === 0) {
@@ -86,9 +89,17 @@ async function evaluateProductionAlert(record) {
     ? new Date(record.collectionDate).toISOString().slice(0, 10)
     : "";
 
+  const description = `Production Rate: ${rate}%. ${record.totalEggs} eggs produced from ${record.birdsAtCollection} birds on ${dateText}.`;
+
+  // Saving the record again without changing its production (e.g. only the
+  // remarks) keeps the existing alert as it is -- same read status, and no
+  // second email for the same event. Only a changed alert is replaced.
+  if (existing && existing.title === title && existing.description === description) return;
+  if (existing) await Notification.deleteOne({ _id: existing._id });
+
   await createNotification({
     title,
-    description: `Production Rate: ${rate}%. ${record.totalEggs} eggs produced from ${record.birdsAtCollection} birds on ${dateText}.`,
+    description,
     category: "egg",
     type: "alert",
     roles: ["Owner", "Farmer"],
@@ -203,6 +214,9 @@ exports.createEggRecord = async (req, res) => {
     });
 
     await evaluateProductionAlert(eggRecord);
+    // Production monitoring: may start a monitoring period or raise the
+    // batch's Culling Alert (see notificationController).
+    await refreshFlockAlerts(batchId);
 
     await createAuditLog({
       user: req.user.name,
@@ -417,6 +431,9 @@ exports.updateEggRecord = async (req, res) => {
     await record.save();
 
     await evaluateProductionAlert(record);
+    // Re-check production monitoring for this batch (and the old one, if
+    // the record moved to another batch).
+    await refreshFlockAlerts(previous?.batchId, record.batchId);
 
     await createAuditLog({
       user: req.user.name,
@@ -473,6 +490,9 @@ exports.deleteEggRecord = async (req, res) => {
       description: `Deleted egg record for batch ${record.batchId}`,
       previous,
     });
+
+    // Removing / returning a day's production changes the monitoring trend.
+    await refreshFlockAlerts(record.batchId);
 
     res.json({
       success: true,
@@ -531,6 +551,9 @@ exports.archiveEggRecord = async (req, res) => {
       next: record,
     });
 
+    // Removing / returning a day's production changes the monitoring trend.
+    await refreshFlockAlerts(record.batchId);
+
     res.json({
       success: true,
       message: "Egg record archived successfully.",
@@ -576,6 +599,9 @@ exports.restoreEggRecord = async (req, res) => {
       description: `Restored egg record for batch ${record.batchId}`,
       next: record,
     });
+
+    // Removing / returning a day's production changes the monitoring trend.
+    await refreshFlockAlerts(record.batchId);
 
     res.json({
       success: true,

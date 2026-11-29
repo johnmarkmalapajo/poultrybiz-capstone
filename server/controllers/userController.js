@@ -270,7 +270,7 @@ exports.archiveUser = async (req, res) => {
       const personnel = await Personnel.findOneAndUpdate(
         { user: user._id },
         { archived: true, archivedAt: new Date() },
-        { session, new: true }
+        { session, returnDocument: "after" }
       );
 
       await Archive.create([{
@@ -342,7 +342,7 @@ exports.restoreUser = async (req, res) => {
       const personnel = await Personnel.findOneAndUpdate(
         { user: user._id },
         { archived: false, archivedAt: null },
-        { session, new: true }
+        { session, returnDocument: "after" }
       );
 
       await Archive.findOneAndDelete({

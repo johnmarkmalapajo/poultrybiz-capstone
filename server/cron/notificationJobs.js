@@ -4,12 +4,11 @@ const Flock = require("../models/Flock");
 const EggRecord = require("../models/EggRecord");
 const HealthRecord = require("../models/HealthRecord");
 const Equipment = require("../models/Equipment");
-const PersonnelTask = require("../models/PersonnelTask");
 const Personnel = require("../models/Personnel");
 const User = require("../models/User");
-const { createNotification } = require("../controllers/notificationController");
+const { createNotification, evaluateFlockAlerts } = require("../controllers/notificationController");
 const { runQuarantineReleaseReminders } = require("../utils/quarantineRelease");
-const { runDailyTaskReminders } = require("../utils/taskReminders");
+const { runDailyTaskReminders, runTaskSchedule } = require("../utils/taskReminders");
 
 const ALL_ROLES = ["Owner", "Farmer"];
 const todayStr = () => new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -159,47 +158,20 @@ async function equipmentCheck() {
   }
 }
 
-async function taskDueCheck() {
-  const tasks = await PersonnelTask.find({
-    status: "Pending",
-    // A task the Owner deactivated is out of the Farmer's To Do list, so it
-    // must not keep producing Due Today / Overdue reminders either.
-    active: { $ne: false },
-    dueDate: { $lte: endOfToday() },
-  }).populate({ path: "personnel", populate: { path: "user", select: "name" } });
+// Task due / overdue notices are handled by the Task Scheduler
+// (utils/taskReminders.js -> runTaskSchedule, registered below). The old
+// daily "Task Due Today" / "Task Overdue" job was removed: it repeated the
+// same Overdue notice every day, still fired for tasks whose Proof of
+// Completion was already submitted, and sent Farmers' personal tasks to the
+// Owner.
 
-  for (const task of tasks) {
-    if (!task.dueDate) continue;
-    const overdue = new Date(task.dueDate) < startOfToday();
-    const farmerUserId = task.personnel?.user?._id;
-
-    await createNotification({
-      title: overdue ? "Task Overdue" : "Task Due Today",
-      description: `"${task.work}" is ${overdue ? "overdue" : "due today"} (${new Date(task.dueDate).toLocaleDateString()}).`,
-      category: "todo",
-      type: "reminder",
-      userId: farmerUserId || null,
-      referenceId: task._id,
-      referenceModel: "PersonnelTask",
-      sourceId: `task_due_${task._id}_farmer_${todayStr()}`,
-    });
-
-    await createNotification({
-      title: overdue ? "Task Overdue" : "Task Due Today",
-      description: `"${task.work}" (assigned to ${task.personnel?.user?.name || "a Farmer"}) is ${overdue ? "overdue" : "due today"} (${new Date(task.dueDate).toLocaleDateString()}).`,
-      category: "todo",
-      type: "reminder",
-      roles: ["Owner"],
-      referenceId: task._id,
-      referenceModel: "PersonnelTask",
-      sourceId: `task_due_${task._id}_mgmt_${todayStr()}`,
-    });
-  }
-}
-
+// Lifecycle-based culling eligibility only. Low egg production is no longer
+// judged here from a single day's record: the production-monitoring Culling
+// Alert (notificationController -> evaluateFlockAlerts) owns that rule
+// (monitoring from <=70%, alert at <=60%, recommendation at Day 5), so the
+// same batch is not flagged twice by two different calculations.
 async function cullingEligibilityCheck() {
   const LIFECYCLE_MONTHS = 24;
-  const PR_CULL_THRESHOLD = 60;
 
   const batches = await Flock.find({ status: "Active" });
 
@@ -208,16 +180,8 @@ async function cullingEligibilityCheck() {
       ? Math.floor((Date.now() - new Date(flock.dateAcquired)) / (1000 * 60 * 60 * 24 * 30))
       : 0;
 
-    const latestEgg = await EggRecord.findOne({ batchId: flock.batchId, isArchived: false })
-      .sort({ collectionDate: -1 })
-      .select("totalEggs");
-    const pr = flock.currentQuantity > 0 && latestEgg
-      ? (latestEgg.totalEggs / flock.currentQuantity) * 100
-      : 100;
-
     const reasons = [];
     if (ageMonths >= LIFECYCLE_MONTHS) reasons.push(`Reached ${LIFECYCLE_MONTHS}-month lifecycle`);
-    if (pr < PR_CULL_THRESHOLD) reasons.push(`Productivity Rate below ${PR_CULL_THRESHOLD}%`);
 
     if (reasons.length > 0) {
       await createNotification({
@@ -271,6 +235,50 @@ function registerDailyTaskReminderJob() {
   }
 }
 
+// Production (Culling) and Mortality alerts. Records trigger an immediate
+// re-check when they change; this hourly run (Asia/Manila) also closes a
+// 5-day monitoring period on time when no new egg record arrives, and runs on
+// every database (re)connect and at startup. Deterministic sourceIds keep
+// every re-run duplicate-free.
+const runFlockAlerts = (trigger) =>
+  evaluateFlockAlerts().catch((e) =>
+    console.error(`Flock production/mortality alerts (${trigger}) failed:`, e)
+  );
+
+// Task Scheduler: Task Time reminders and Overdue detection, every minute on
+// Asia/Manila time (minute precision for Task Time), plus on every database
+// (re)connect and at startup -- everything is read from the database, so a
+// restart loses nothing and reminders due while the server was down go out
+// on the next run. Notification sourceIds keep every re-run duplicate-free.
+const runTaskScheduler = (trigger) =>
+  runTaskSchedule({ trigger }).catch((e) =>
+    console.error(`Task scheduler (${trigger}) failed:`, e)
+  );
+
+function registerTaskSchedulerJob() {
+  cron.schedule("* * * * *", () => runTaskScheduler("every minute"), {
+    timezone: "Asia/Manila",
+  });
+
+  mongoose.connection.on("connected", () => runTaskScheduler("database connected"));
+
+  if (mongoose.connection.readyState === 1) {
+    runTaskScheduler("startup");
+  }
+}
+
+function registerFlockAlertJob() {
+  cron.schedule("5 * * * *", () => runFlockAlerts("hourly"), {
+    timezone: "Asia/Manila",
+  });
+
+  mongoose.connection.on("connected", () => runFlockAlerts("database connected"));
+
+  if (mongoose.connection.readyState === 1) {
+    runFlockAlerts("startup");
+  }
+}
+
 function registerNotificationCronJobs() {
   cron.schedule("0 10 * * *", () =>
     eggProductionCheck({
@@ -311,7 +319,6 @@ function registerNotificationCronJobs() {
       vaccinationCheck,
       diagnosisScheduleCheck,
       equipmentCheck,
-      taskDueCheck,
       cullingEligibilityCheck,
     ];
     for (const job of jobs) {
@@ -325,6 +332,8 @@ function registerNotificationCronJobs() {
 
   registerQuarantineReminderJob();
   registerDailyTaskReminderJob();
+  registerTaskSchedulerJob();
+  registerFlockAlertJob();
 
   console.log("Notification cron jobs registered.");
 }

@@ -272,7 +272,7 @@ exports.updateFeedInventory = async (req, res) => {
       req.params.id,
       updateData,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     );
@@ -315,7 +315,7 @@ exports.archiveFeedInventory = async (req, res) => {
         archivedAt: new Date(),
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 
@@ -369,7 +369,7 @@ exports.restoreFeedInventory = async (req, res) => {
         archivedAt: null,
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 
@@ -494,7 +494,7 @@ exports.updateFeedStockSetting = async (req, res) => {
         updatedBy: req.user?.name || "",
       },
       {
-        new: true,
+        returnDocument: "after",
         upsert: true,
         runValidators: true,
         setDefaultsOnInsert: true,

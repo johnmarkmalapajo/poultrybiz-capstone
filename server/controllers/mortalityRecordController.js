@@ -3,7 +3,7 @@ const Flock = require("../models/Flock");
 const QuarantineIsolation = require("../models/QuarantineIsolation");
 const { createAuditLog } = require("./auditController");
 const { createArchiveEntry } = require("./archiveController");
-const { createNotification } = require("./notificationController");
+const { createNotification, refreshFlockAlerts } = require("./notificationController");
 const { resolveHealthOption } = require("./healthOptionController");
 const Archive = require("../models/Archive");
 
@@ -167,6 +167,10 @@ const refreshFlockStatistics = async (batchId) => {
       : 0;
 
   await flock.save();
+
+  // Cumulative mortality changed: raise or clear the batch's Mortality
+  // Alert (>= 8% of the initial population; see notificationController).
+  await refreshFlockAlerts(batchId);
 };
 
 const createMortalityRecord = async (req, res) => {

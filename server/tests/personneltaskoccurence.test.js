@@ -51,7 +51,14 @@ const makePersonnel = async (user) => Personnel.create({ user: user._id, status:
 
 const ownerUser = { role: "Owner", name: "Owner Tester" };
 
-const fakePhoto = { filename: "fake-123.jpg" };
+// A multer memory-storage file (the upload is stored in MongoDB, not on
+// disk): real JPEG bytes, since the content is checked.
+const fakePhoto = {
+  originalname: "proof.jpg",
+  mimetype: "image/jpeg",
+  buffer: Buffer.from("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAACAAIBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=", "base64"),
+};
+const PROOF_URL_RE = /^\/uploads\/tasks\/taskproof-\d+-\d+\.jpg$/;
 
 async function run() {
   await mongoose.connect(URI);
@@ -69,74 +76,74 @@ async function run() {
   const farmerBReq = { id: farmerB._id, name: farmerB.name, role: "Farmer" };
 
   // ---- 1. Owner creates a Primary task for Farmer A -----------------
+  // Task Time (the exact time the task is done, "HH:mm" Asia/Manila) is
+  // required for every category; it replaced Estimated Duration.
   const createPrimary = await call(tCtl.createPersonnelTask, {
     params: { id: String(personnelA._id) },
-    body: { title: "Feed the flock", category: "Primary", module: "Flock Profile" },
+    body: { title: "Feed the flock", category: "Primary", module: "Flock Profile", taskTime: "06:00" },
     user: ownerReq,
   });
   assert.strictEqual(createPrimary.statusCode, 201, "Owner can create a Primary task");
   assert.strictEqual(createPrimary.body.task.category, "Primary");
+  assert.strictEqual(createPrimary.body.task.taskTime, "06:00", "Task Time is stored as HH:mm");
   const primaryTaskId = createPrimary.body.task._id;
 
-  // ---- 2. Owner creates a Secondary task for Farmer A, with both an
-  // Estimated Duration and a Due Date -- two distinct, coexisting fields
+  // ---- 2. Owner creates a Secondary task for Farmer A, with both a
+  // Task Time and a Due Date -- two distinct, coexisting fields
   const createSecondary = await call(tCtl.createPersonnelTask, {
     params: { id: String(personnelA._id) },
     body: {
       title: "Repair the coop fence", category: "Secondary",
-      estimatedDuration: { value: 45, unit: "minutes" },
+      taskTime: "2:00 PM",
       dueDate: "2999-01-01",
     },
     user: ownerReq,
   });
   assert.strictEqual(createSecondary.statusCode, 201, "Owner can create a Secondary task");
   assert.strictEqual(createSecondary.body.task.category, "Secondary");
-  assert.strictEqual(createSecondary.body.task.estimatedDuration.value, 45, "Estimated Duration is stored");
-  assert.strictEqual(createSecondary.body.task.estimatedDuration.unit, "minutes");
-  assert.ok(createSecondary.body.task.dueDate, "Due Date is stored independently of Estimated Duration");
+  assert.strictEqual(createSecondary.body.task.taskTime, "14:00", "A 12-hour AM/PM Task Time is saved as 24-hour HH:mm");
+  assert.ok(createSecondary.body.task.dueDate, "Due Date is stored independently of Task Time");
 
-  // Estimated Duration also applies to Primary tasks (a recurring task can
-  // still have a typical duration estimate), but Due Date never does --
+  // Task Time also applies to Primary tasks, but Due Date never does --
   // it is silently forced to null even if sent. Created for Farmer B (not
   // Farmer A) so it doesn't shift the Farmer-A task counts asserted below.
-  const createPrimaryWithEstimate = await call(tCtl.createPersonnelTask, {
+  const createPrimaryWithTime = await call(tCtl.createPersonnelTask, {
     params: { id: String(personnelB._id) },
     body: {
       title: "Morning rounds", category: "Primary",
-      estimatedDuration: { value: 1, unit: "hours" },
+      taskTime: "07:00",
       dueDate: "2999-01-01",
     },
     user: ownerReq,
   });
-  assert.strictEqual(createPrimaryWithEstimate.statusCode, 201, "Owner can create a Primary task with an Estimated Duration");
-  assert.strictEqual(createPrimaryWithEstimate.body.task.estimatedDuration.value, 1, "Estimated Duration applies to Primary tasks too");
-  assert.strictEqual(createPrimaryWithEstimate.body.task.dueDate, null, "Due Date never applies to Primary tasks, even if sent");
+  assert.strictEqual(createPrimaryWithTime.statusCode, 201, "Owner can create a Primary task with a Task Time");
+  assert.strictEqual(createPrimaryWithTime.body.task.taskTime, "07:00", "Task Time applies to Primary tasks too");
+  assert.strictEqual(createPrimaryWithTime.body.task.dueDate, null, "Due Date never applies to Primary tasks, even if sent");
 
-  // An invalid Estimated Duration (not a positive number) is rejected.
-  const badDuration = await call(tCtl.createPersonnelTask, {
+  // An invalid or missing Task Time is rejected.
+  const badTime = await call(tCtl.createPersonnelTask, {
     params: { id: String(personnelA._id) },
-    body: { title: "Bad duration", category: "Secondary", estimatedDuration: { value: 0, unit: "minutes" } },
+    body: { title: "Bad time", category: "Secondary", taskTime: "25:00" },
     user: ownerReq,
   });
-  assert.strictEqual(badDuration.statusCode, 400, "A non-positive Estimated Duration is rejected");
+  assert.strictEqual(badTime.statusCode, 400, "An invalid Task Time is rejected");
 
-  const negativeDuration = await call(tCtl.createPersonnelTask, {
+  const noTime = await call(tCtl.createPersonnelTask, {
     params: { id: String(personnelA._id) },
-    body: { title: "Bad duration 2", category: "Secondary", estimatedDuration: { value: -5, unit: "minutes" } },
+    body: { title: "No time", category: "Secondary" },
     user: ownerReq,
   });
-  assert.strictEqual(negativeDuration.statusCode, 400, "A negative Estimated Duration is rejected");
+  assert.strictEqual(noTime.statusCode, 400, "Task Time is required");
 
-  // Estimated Duration is genuinely optional -- omitting it entirely
-  // (as every test before this change did implicitly) is never an error.
+  // Estimated Duration is no longer accepted -- it is ignored, not stored.
   // Created for Farmer B for the same reason as above.
-  const noDuration = await call(tCtl.createPersonnelTask, {
+  const legacyDuration = await call(tCtl.createPersonnelTask, {
     params: { id: String(personnelB._id) },
-    body: { title: "No estimate given", category: "Secondary" },
+    body: { title: "Old client field", category: "Secondary", taskTime: "08:00", estimatedDuration: { value: 45, unit: "minutes" } },
     user: ownerReq,
   });
-  assert.strictEqual(noDuration.statusCode, 201, "Estimated Duration is optional");
-  assert.strictEqual(noDuration.body.task.estimatedDuration.value, null, "No Estimated Duration set means no value, not an error");
+  assert.strictEqual(legacyDuration.statusCode, 201, "A request still carrying Estimated Duration is accepted");
+  assert.strictEqual(legacyDuration.body.task.estimatedDuration.value, null, "Estimated Duration is no longer saved");
 
   // Date Created is backend-generated and immutable: sending createdAt in
   // an update must never change it.
@@ -149,24 +156,28 @@ async function run() {
   const afterEdit = await PersonnelTask.findById(createSecondary.body.task._id);
   assert.strictEqual(String(afterEdit.createdAt), beforeEditCreatedAt, "Date Created is never overwritten by an edit, even if sent in the request body");
 
-  // Updating a task's Estimated Duration and Due Date validates both
-  // independently, and changing a task's category to Primary forces its
-  // Due Date back to null even if one was already set.
+  // Updating a task's Task Time and Due Date validates both independently
+  // and records old and new values in the task's Modification History;
+  // changing a task's category to Primary forces its Due Date back to null
+  // even if one was already set.
   const updateBoth = await call(tCtl.updatePersonnelTask, {
     params: { taskId: String(createSecondary.body.task._id) },
-    body: { estimatedDuration: { value: 90, unit: "minutes" }, dueDate: "2999-06-15" },
+    body: { taskTime: "15:30", dueDate: "2999-06-15" },
     user: ownerReq,
   });
-  assert.strictEqual(updateBoth.statusCode, 200, "Updating Estimated Duration and Due Date together succeeds");
-  assert.strictEqual(updateBoth.body.task.estimatedDuration.value, 90);
+  assert.strictEqual(updateBoth.statusCode, 200, "Updating Task Time and Due Date together succeeds");
+  assert.strictEqual(updateBoth.body.task.taskTime, "15:30");
   assert.ok(updateBoth.body.task.dueDate, "Due Date update is applied");
+  const withHistory = await PersonnelTask.findById(createSecondary.body.task._id).lean();
+  const lastChange = withHistory.changeHistory[withHistory.changeHistory.length - 1];
+  assert.ok(lastChange.changes.some((c) => c.label === "Task Time" && c.from === "2:00 PM" && c.to === "3:30 PM"), "Previous Task Time is kept in the history");
 
-  const updateBadEstimate = await call(tCtl.updatePersonnelTask, {
+  const updateBadTime = await call(tCtl.updatePersonnelTask, {
     params: { taskId: String(createSecondary.body.task._id) },
-    body: { estimatedDuration: { value: -1, unit: "minutes" } },
+    body: { taskTime: "99:99" },
     user: ownerReq,
   });
-  assert.strictEqual(updateBadEstimate.statusCode, 400, "An invalid Estimated Duration on update is rejected");
+  assert.strictEqual(updateBadTime.statusCode, 400, "An invalid Task Time on update is rejected");
 
   const updateToPrimary = await call(tCtl.updatePersonnelTask, {
     params: { taskId: String(createSecondary.body.task._id) },
@@ -186,7 +197,7 @@ async function run() {
   // Invalid category is rejected.
   const badCategory = await call(tCtl.createPersonnelTask, {
     params: { id: String(personnelA._id) },
-    body: { title: "Bad", category: "Tertiary" },
+    body: { title: "Bad", category: "Tertiary", taskTime: "06:00" },
     user: ownerReq,
   });
   assert.strictEqual(badCategory.statusCode, 400, "Invalid category is rejected");
@@ -216,13 +227,14 @@ async function run() {
   assert.strictEqual(occurrenceCountToday, 1, "No duplicate occurrence was created for the same day");
 
   // ---- 4. Farmer B must never see Farmer A's tasks -------------------
-  // (Farmer B has their own Primary + Secondary tasks from the Estimated
-  // Duration coverage above -- the point here is that none of Farmer A's
-  // tasks leak into Farmer B's list.)
+  // (Farmer B has their own Primary + Secondary tasks from the Task Time
+  // coverage above -- the point here is that none of Farmer A's tasks leak
+  // into Farmer B's list.)
   const myTasksB = await call(tCtl.getMyTasksToday, { user: farmerBReq });
   assert.strictEqual(myTasksB.body.primary.length, 1, "Farmer B sees only their own Primary task, not Farmer A's");
   assert.strictEqual(myTasksB.body.secondary.length, 1, "Farmer B sees only their own Secondary task, not Farmer A's");
-  assert.strictEqual(myTasksB.body.primary[0].estimatedDuration.value, 1, "Farmer B's Primary task carries its Estimated Duration");
+  assert.strictEqual(myTasksB.body.primary[0].taskTime, "07:00", "Farmer B's Primary task carries its Task Time");
+  assert.strictEqual(myTasksB.body.primary[0].taskTimeLabel, "7:00 AM");
   assert.strictEqual(myTasksB.body.primary[0].dueDate, null, "Farmer B's Primary task has no Due Date");
 
   // ---- 5. Submission validation (blocked without photo/remarks) -----
@@ -248,7 +260,18 @@ async function run() {
   });
   assert.strictEqual(validSubmit.statusCode, 200, "Valid photo + remarks submission succeeds");
   assert.strictEqual(validSubmit.body.occurrence.status, "Completed");
-  assert.strictEqual(validSubmit.body.occurrence.photoProofUrl, "/uploads/tasks/fake-123.jpg");
+  assert.match(validSubmit.body.occurrence.photoProofUrl, PROOF_URL_RE, "Proof URL is saved");
+  const storedProof = await TaskOccurrence.findById(primaryOccId).select("+photoProofImage").lean();
+  assert.strictEqual(storedProof.photoProofImage.contentType, "image/jpeg", "Proof bytes are stored permanently in MongoDB");
+  assert.strictEqual(storedProof.photoProofImage.size, fakePhoto.buffer.length);
+
+  // A file that is not a real image is refused (the task is not completed).
+  const notImage = await call(tCtl.submitTaskOccurrence, {
+    params: { occurrenceId: String(secondaryOccId) }, body: { remarks: "Fence repaired." },
+    file: { originalname: "x.png", mimetype: "image/png", buffer: Buffer.from("definitely not a png file....") }, user: farmerAReq,
+  });
+  assert.strictEqual(notImage.statusCode, 400, "A non-image upload is rejected");
+  assert.strictEqual((await TaskOccurrence.findById(secondaryOccId)).status, "Pending", "Rejected upload leaves the task Pending");
 
   const afterSubmit = await call(tCtl.getMyTasksToday, { user: farmerAReq });
   assert.strictEqual(afterSubmit.body.primary[0].occurrence.status, "Completed", "Completion reflects immediately");
@@ -315,7 +338,7 @@ async function run() {
   });
   assert.strictEqual(historyForOwner.statusCode, 200);
   assert.strictEqual(historyForOwner.body.records.length, 2, "History shows both completed occurrences");
-  assert.ok(historyForOwner.body.records.every((r) => r.photoProofUrl === "/uploads/tasks/fake-123.jpg"));
+  assert.ok(historyForOwner.body.records.every((r) => PROOF_URL_RE.test(r.photoProofUrl)));
   assert.ok(historyForOwner.body.records.every((r) => r.farmerName === farmerA.name), "Every history record carries the Farmer's own name, from the Personnel record this history belongs to");
 
   const historyForSelf = await call(tCtl.getTaskOccurrenceHistory, {

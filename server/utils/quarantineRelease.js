@@ -147,7 +147,10 @@ const runQuarantineReleaseReminders = async (trigger = "scheduled") => {
         const reminder = reminderFor(record, expectedReleaseDate, today);
         if (!reminder) continue;
 
-        await createNotification(reminder);
+        const n = await createNotification(reminder);
+        // Count only notifications this run created (a re-run finds the
+        // existing one for the same record and day -- no duplicate).
+        if (!n?.$locals?.wasCreated) continue;
         if (reminder.sourceId.startsWith("quarantine_upcoming_")) summary.upcoming += 1;
         else if (reminder.sourceId.startsWith("quarantine_eligible_")) summary.eligible += 1;
         else summary.overdue += 1;
@@ -157,6 +160,13 @@ const runQuarantineReleaseReminders = async (trigger = "scheduled") => {
       }
     }
 
+    if (summary.upcoming || summary.eligible || summary.overdue) {
+      console.log(
+        `Quarantine release reminders (${trigger}): ${summary.upcoming} upcoming, ${summary.eligible} eligible, ` +
+          `${summary.overdue} overdue in-app reminder(s) created for ${today} ` +
+          "(Overdue repeats once per day per batch while not released)."
+      );
+    }
     return summary;
   })().finally(() => {
     currentRun = null;

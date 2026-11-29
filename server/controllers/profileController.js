@@ -264,7 +264,14 @@ exports.updateMyProfile = async (req, res) => {
     void avatar;
     user.language = language;
     user.timezone = timezone;
-    user.emailNotif = emailNotif;
+    // "Email Notifications" is the farm-wide email switch (see
+    // utils/notificationEmail.js) and belongs to the Owner alone: a Farmer
+    // can never change it, even by calling this endpoint directly.
+    const emailSwitchChanged =
+      user.role === "Owner" && typeof emailNotif === "boolean" && emailNotif !== (user.emailNotif !== false);
+    if (user.role === "Owner" && typeof emailNotif === "boolean") {
+      user.emailNotif = emailNotif;
+    }
     user.loginAlerts = loginAlerts;
 
     if (farmName !== undefined) user.farmName = farmName;
@@ -283,6 +290,16 @@ exports.updateMyProfile = async (req, res) => {
     action: "Edited",
     description: "Updated profile information.",
     });
+
+    if (emailSwitchChanged) {
+      await createAuditLog({
+        user: user.name,
+        role: user.role,
+        module: "Profile",
+        action: "Edited",
+        description: `Turned Email Notifications ${user.emailNotif ? "ON" : "OFF"} for PoultryBiz.`,
+      });
+    }
 
     return res.json({
       success: true,

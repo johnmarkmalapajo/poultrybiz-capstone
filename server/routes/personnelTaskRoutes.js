@@ -24,10 +24,10 @@ const uploadTaskProof = require("../middleware/taskProofUpload");
 const handleTaskProofUpload = (req, res, next) => {
   uploadTaskProof.single("photo")(req, res, (err) => {
     if (err) {
-      return res.status(400).json({
-        success: false,
-        message: err.message || "Unable to upload the photo proof. Please try a different image.",
-      });
+      const message = err.code === "LIMIT_FILE_SIZE"
+        ? "The photo is too large. The maximum size is 5 MB."
+        : err.message || "Unable to upload the photo proof. Please try a different image.";
+      return res.status(400).json({ success: false, message });
     }
     next();
   });

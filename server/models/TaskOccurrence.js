@@ -43,10 +43,21 @@ const taskOccurrenceSchema = new mongoose.Schema(
       match: /^\d{4}-\d{2}-\d{2}$/,
     },
 
+    // Overdue: the occurrence's deadline passed without a Proof of
+    // Completion -- a Primary task's day ended, or a Secondary task's Due
+    // Date passed (set by the task scheduler, utils/taskReminders.js). A
+    // Secondary task can still be submitted while Overdue (it then becomes
+    // Completed); only a submission ever makes it Completed.
     status: {
       type: String,
-      enum: ["Pending", "Completed"],
+      enum: ["Pending", "Completed", "Overdue"],
       default: "Pending",
+    },
+
+    // When the Owner was told this occurrence is overdue (once).
+    overdueNotifiedAt: {
+      type: Date,
+      default: null,
     },
 
     photoProofUrl: {
@@ -54,16 +65,19 @@ const taskOccurrenceSchema = new mongoose.Schema(
       default: "",
     },
 
-    // The Photo Proof's bytes, kept in the database. The file under
-    // uploads/tasks (photoProofUrl) is wiped by Render on every redeploy /
-    // restart, while the URL stays the same: when the file is gone, GET
-    // /uploads/tasks/<name> is served from this copy (serveTaskProofImage).
-    // Never returned by normal queries.
+    // The Photo Proof's bytes -- its permanent storage (MongoDB). New
+    // proofs are saved only here (never on the server's temporary disk,
+    // which Render wipes on every redeploy / restart); older proofs were
+    // copied here from disk where the file still existed. photoProofUrl
+    // (/uploads/tasks/<name>) is served from this copy by
+    // serveTaskProofImage. Never returned by normal queries.
     photoProofImage: {
       type: {
         data: { type: Buffer, default: null },
         contentType: { type: String, default: "" },
         size: { type: Number, default: 0 },
+        originalName: { type: String, default: "" },
+        uploadedAt: { type: Date, default: null },
       },
       select: false,
     },

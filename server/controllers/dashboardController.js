@@ -7,6 +7,7 @@ const HealthRecord = require("../models/HealthRecord");
 const Equipment = require("../models/Equipment");
 const { getFeedStockSummary, consumptionRecordKg, round2 } = require("../utils/feedStock");
 const { sendServerError } = require("../utils/dbStatus");
+const { evaluateFlockAlerts } = require("./notificationController");
 
 const FINANCIAL_ROLES = ["Owner"];
 
@@ -200,6 +201,18 @@ exports.getDashboardSummary = async (req, res) => {
       health: { sickChickens, underTreatment, vaccinationDue },
       equipment: { operationalEquipment, maintenanceDueEquipment },
     };
+
+    // Active Culling / Mortality alerts, from the same evaluation that
+    // creates their notifications (so the two stay in sync). Shown to Owner
+    // and Farmer. PoultryBiz has no flock-to-Farmer assignment, so every
+    // Farmer works the whole farm and sees every batch's alerts. A failure
+    // here must not break the rest of the Dashboard.
+    try {
+      payload.alerts = await evaluateFlockAlerts();
+    } catch (alertErr) {
+      console.error("Dashboard flock alerts error:", alertErr);
+      payload.alerts = [];
+    }
 
     if (canSeeFinancials) {
       const [[salesRow], [expenseRow]] = financials;

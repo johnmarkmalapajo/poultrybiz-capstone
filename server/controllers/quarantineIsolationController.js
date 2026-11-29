@@ -7,7 +7,7 @@ const { generateMortalityId } = require("./mortalityRecordController");
 const { createAuditLog } = require("./auditController");
 const { createArchiveEntry } = require("./archiveController");
 const { resolveHealthOption } = require("./healthOptionController");
-const { createNotification } = require("./notificationController");
+const { createNotification, refreshFlockAlerts } = require("./notificationController");
 const Archive = require("../models/Archive");
 const {
   QUARANTINE_DAYS,
@@ -680,6 +680,9 @@ exports.releaseQuarantineRecord = async (req, res) => {
       sourceId: `quarantine_released_${record._id}`,
     });
 
+    // Deaths during quarantine change the cumulative mortality rate.
+    await refreshFlockAlerts(record.batchId);
+
     return res.json({
       success: true,
       message:
@@ -817,6 +820,9 @@ exports.updateIsolationProgress = async (req, res) => {
 
       responseRecord = record;
     });
+
+    // Isolation deaths change the cumulative mortality rate.
+    if (responseRecord) await refreshFlockAlerts(responseRecord.batchId);
 
     return res.json({
       success: true,
@@ -973,6 +979,8 @@ exports.correctIsolationProgress = async (req, res) => {
       responseRecord = record;
     });
 
+    if (responseRecord) await refreshFlockAlerts(responseRecord.batchId);
+
     return res.json({
       success: true,
       message: "Progress update corrected successfully.",
@@ -998,7 +1006,7 @@ exports.archiveQuarantineRecord = async (req, res) => {
         archivedAt: new Date(),
       },
       {
-        new: true,
+        returnDocument: "after",
       },
     );
 
@@ -1050,7 +1058,7 @@ exports.restoreQuarantineRecord = async (req, res) => {
         archivedAt: null,
       },
       {
-        new: true,
+        returnDocument: "after",
       },
     );
 
