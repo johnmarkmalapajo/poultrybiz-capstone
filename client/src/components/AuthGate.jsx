@@ -39,7 +39,7 @@ const verified = { token: "" };
 
 export default function AuthGate({ children }) {
   const location = useLocation();
-  const { t } = useLanguage();
+  const { t, setLanguage } = useLanguage();
   const isPublic = PUBLIC_PATHS.includes(location.pathname);
   // Read on every render: every navigation re-renders this gate, so a token
   // removed by logout is noticed immediately.
@@ -83,6 +83,9 @@ export default function AuthGate({ children }) {
           // applies here too (updateStoredUser re-applies it).
           textSize: record.textSize || "default",
         });
+        if (record.role === "Owner" && record.language) {
+          setLanguage(record.language === "Filipino" ? "Filipino" : "English");
+        }
         verified.token = token;
         setStatus("idle");
         rerender();
@@ -97,7 +100,7 @@ export default function AuthGate({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [needsCheck, token, retryKey]);
+  }, [needsCheck, token, retryKey, setLanguage]);
 
   if (isPublic) return children;
 

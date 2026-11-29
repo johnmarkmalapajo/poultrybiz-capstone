@@ -11,8 +11,9 @@ import {
   updateMyProfile,
   changeMyPassword,
   uploadAvatar,
+  updateTextSize,
 } from "../api/profile";
-import { updateStoredUser } from "../hooks/useUser";
+import { updateStoredUser, normalizeTextSize, applyTextSize, TEXT_SIZES } from "../hooks/useUser";
 import { TextSizeSection } from "./AdminProfile";
 
 const EMPTY_PROFILE = {
@@ -28,6 +29,7 @@ const EMPTY_PROFILE = {
   role: "Farmer",
   lastLogin: "",
   language: "English",
+  textSize: "default",
   timezone: "(GMT+08:00) Asia/Manila",
   emailNotif: true,
   loginAlerts: true,
@@ -53,6 +55,7 @@ export default function FarmerProfile({ embedded = false, onBack }) {
   const fileRef = useRef(null);
   const toastRef = useRef(null);
   const avatarPreviewRef = useRef("");
+  const savingRef = useRef(false);
 
   useEffect(() => () => clearTimeout(toastRef.current), []);
   useEffect(() => () => { if (avatarPreviewRef.current) URL.revokeObjectURL(avatarPreviewRef.current); }, []);
@@ -63,7 +66,8 @@ export default function FarmerProfile({ embedded = false, onBack }) {
     .then((data) => {
       console.log("PROFILE API:", data);
 
-      const p = { ...EMPTY_PROFILE, ...(data.record || data.data || data) };
+      const loaded = { ...EMPTY_PROFILE, ...(data.record || data.data || data) };
+      const p = { ...loaded, textSize: normalizeTextSize(loaded.textSize) };
 
       // A device with no language choice yet adopts the account's saved language.
       try {
@@ -84,6 +88,7 @@ export default function FarmerProfile({ embedded = false, onBack }) {
     form.email !== saved.email ||
     form.phone !== saved.phone ||
     form.avatar !== saved.avatar ||
+    normalizeTextSize(form.textSize) !== normalizeTextSize(saved.textSize) ||
     !!pendingAvatarFile;
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -118,28 +123,61 @@ export default function FarmerProfile({ embedded = false, onBack }) {
   };
 
   const onSave = async () => {
+    if (savingRef.current) return;
     if (!form.fullName.trim() || !form.email.trim()) {
       flash(t("Full Name and Email are required."));
       return;
     }
+    const nextTextSize = normalizeTextSize(form.textSize);
+    if (!TEXT_SIZES.some((s) => s.value === nextTextSize)) {
+      setError(t("Please choose a valid text size."));
+      return;
+    }
+    const profileChanged =
+      form.fullName !== saved.fullName ||
+      form.email !== saved.email ||
+      form.phone !== saved.phone ||
+      form.avatar !== saved.avatar ||
+      !!pendingAvatarFile;
+    const textSizeChanged = nextTextSize !== normalizeTextSize(saved.textSize);
+    savingRef.current = true;
     setSaving(true); setError("");
     try {
-      let avatar = form.avatar;
-      if (pendingAvatarFile) {
-        const result = await uploadAvatar(pendingAvatarFile);
-        avatar = result.avatar;
+      let p = { ...saved };
+      if (profileChanged) {
+        let avatar = form.avatar;
+        if (pendingAvatarFile) {
+          const result = await uploadAvatar(pendingAvatarFile);
+          avatar = result.avatar;
+        }
+        const updated = await updateMyProfile({ fullName: form.fullName, email: form.email, phone: form.phone, avatar });
+        p = { ...form, avatar, ...(updated?.record || updated?.data || updated || {}), textSize: saved.textSize };
+        clearPendingAvatar();
+        updateStoredUser({ name: p.fullName, email: p.email, avatar: p.avatar });
+        try { window.dispatchEvent(new Event("pb_data_changed")); } catch { /* ignore */ }
       }
-      const updated = await updateMyProfile({ fullName: form.fullName, email: form.email, phone: form.phone, avatar });
-      const p = { ...form, avatar, ...(updated?.record || updated?.data || updated || {}) };
-      clearPendingAvatar();
+      let sizeError = false;
+      if (textSizeChanged) {
+        try {
+          await updateTextSize(nextTextSize);
+          p = { ...p, textSize: nextTextSize };
+          updateStoredUser({ textSize: nextTextSize });
+          applyTextSize(nextTextSize);
+        } catch {
+          sizeError = true;
+        }
+      }
       setSaved(p);
-      setForm(p);
-      updateStoredUser({ name: p.fullName, email: p.email, avatar: p.avatar });
-      try { window.dispatchEvent(new Event("pb_data_changed")); } catch { }
-      flash(t("Profile saved. Personnel record updated."));
+      setForm(sizeError ? { ...p, textSize: nextTextSize } : p);
+      if (sizeError) {
+        setError(t(profileChanged ? "Your profile was saved, but the text size couldn't be saved. Please try again." : "Couldn't save the text size. Please try again."));
+      } else {
+        flash(t(profileChanged ? "Profile saved. Personnel record updated." : "Profile saved successfully."));
+      }
     } catch (err) {
       setError(t(err?.message || "Couldn't save your profile. Please try again."));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -147,6 +185,7 @@ export default function FarmerProfile({ embedded = false, onBack }) {
   const onCancel = () => {
     clearPendingAvatar();
     setForm(saved);
+    setError("");
   };
 
   const st = STATUS_STYLE[saved.employmentStatus] || STATUS_STYLE["Active"];
@@ -246,7 +285,7 @@ export default function FarmerProfile({ embedded = false, onBack }) {
             </div>
           </div>
 
-          <TextSizeSection />
+          <TextSizeSection value={form.textSize} savedValue={saved.textSize} onChange={(v) => set("textSize", v)} disabled={saving} />
           </div>
         </div>
 

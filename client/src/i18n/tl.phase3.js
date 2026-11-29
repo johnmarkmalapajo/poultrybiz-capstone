@@ -1121,4 +1121,8 @@ export const TL_PHASE3 = {
   "Couldn't save Email Notifications. Please try again.": "Hindi na-save ang Email Notifications. Pakisubukan ulit.",
   "Only the Owner can change Email Notifications.": "Ang Owner lang ang puwedeng magbago ng Email Notifications.",
   "Unable to save Email Notifications.": "Hindi ma-save ang Email Notifications.",
+  "Adjust the text size used across PoultryBiz. Click Save Changes to apply it; it is saved to your account and applies on every device you sign in to.": "Ayusin ang laki ng text sa buong PoultryBiz. I-click ang Save Changes para ilapat ito; nase-save ito sa account mo at gagamitin sa bawat device na pag-sign-in-an mo.",
+  "Not saved yet. Click Save Changes to apply this size.": "Hindi pa naka-save. I-click ang Save Changes para ilapat ang laking ito.",
+  "Please choose a valid text size.": "Pumili ng tamang laki ng text.",
+  "Your profile was saved, but the text size couldn't be saved. Please try again.": "Na-save ang profile mo, pero hindi na-save ang laki ng text. Pakisubukan ulit.",
 };

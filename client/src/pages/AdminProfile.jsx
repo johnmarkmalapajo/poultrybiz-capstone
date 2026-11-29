@@ -12,7 +12,6 @@ import { updateStoredUser, TEXT_SIZES, normalizeTextSize, applyTextSize } from "
 import {
   getMyProfile,
   updateMyProfile,
-  updateEmailNotifications,
   changeMyPassword,
   uploadAvatar,
   uploadFarmLogo,
@@ -24,51 +23,13 @@ const storedTextSize = () => {
   catch { return "default"; }
 };
 
-/**
- * My Profile > Text Size, shared by the Owner (AdminProfile) and Farmer
- * (FarmerProfile) pages. Picking a size applies it to the whole app at once
- * (no refresh) and saves it on the signed-in account right away, so it is
- * the same after logout / login and on every device. Each account keeps its
- * own size. If saving fails, the previous size comes back.
- */
-export function TextSizeSection() {
+export function TextSizeSection({ value, savedValue, onChange, disabled = false }) {
   const { t } = useLanguage();
-  const [size, setSize] = useState(storedTextSize);
-  const [status, setStatus] = useState(null); // null | saving | saved | error
-  const savedRef = useRef(size);
-  const requestRef = useRef(0);
-
-  // The account's size can arrive from the server after this page opened
-  // (AuthGate refreshes the stored user).
-  useEffect(() => {
-    const onUser = () => {
-      const v = storedTextSize();
-      savedRef.current = v;
-      setSize(v);
-    };
-    window.addEventListener("pb_user_updated", onUser);
-    return () => window.removeEventListener("pb_user_updated", onUser);
-  }, []);
-
-  const choose = async (value) => {
-    value = normalizeTextSize(value);
-    if (value === size && status !== "error") return;
-    const request = ++requestRef.current;
-    setSize(value);
-    applyTextSize(value);
-    setStatus("saving");
-    try {
-      await updateTextSize(value);
-      if (request !== requestRef.current) return;
-      savedRef.current = value;
-      updateStoredUser({ textSize: value });
-      setStatus("saved");
-    } catch {
-      if (request !== requestRef.current) return;
-      setSize(savedRef.current);
-      applyTextSize(savedRef.current);
-      setStatus("error");
-    }
+  const size = normalizeTextSize(value);
+  const pending = size !== normalizeTextSize(savedValue);
+  const choose = (next) => {
+    if (disabled) return;
+    onChange(normalizeTextSize(next));
   };
 
   const index = TEXT_SIZES.findIndex((s) => s.value === size);
@@ -77,7 +38,7 @@ export function TextSizeSection() {
   return (
     <div className="pf-card pf-section pf-textsize">
       <div className="pf-section-head"><div className="pf-section-ico"><FiType /></div><h2>{t("Text Size")}</h2></div>
-      <p className="pf-textsize-note">{t("Adjust the text size used across PoultryBiz. It is saved to your account and applies on every device you sign in to.")}</p>
+      <p className="pf-textsize-note">{t("Adjust the text size used across PoultryBiz. Click Save Changes to apply it; it is saved to your account and applies on every device you sign in to.")}</p>
 
       <div className="pf-textsize-current">
         <button
@@ -109,7 +70,6 @@ export function TextSizeSection() {
             className={`pf-textsize-option${size === s.value ? " active" : ""}`}
             onClick={() => choose(s.value)}
           >
-            {/* Fixed sample size (not scaled) so each option shows how big it is. */}
             <span className="pf-textsize-sample" style={{ fontSize: `${Math.round(18 * s.scale)}px` }} aria-hidden="true">Aa</span>
             <span className="pf-textsize-name">{t(s.label)}</span>
           </button>
@@ -117,10 +77,8 @@ export function TextSizeSection() {
       </div>
 
       <div className="pf-textsize-foot">
-        <span className={`pf-textsize-status${status === "error" ? " error" : ""}`} role="status">
-          {status === "saving" && t("Saving...")}
-          {status === "saved" && <><FiCheckCircle /> {t("Saved to your account")}</>}
-          {status === "error" && t("Couldn't save the text size. Please try again.")}
+        <span className={`pf-textsize-status${pending ? " pending" : ""}`} role="status">
+          {pending && t("Not saved yet. Click Save Changes to apply this size.")}
         </span>
         <button
           type="button"
@@ -141,6 +99,15 @@ const EMPTY_ADMIN = {
   language: "English", timezone: "(GMT+08:00) Asia/Manila",
   emailNotif: true, loginAlerts: true,
   farmName: "", farmLocation: "", farmLogo: "", farmContact: "", farmEmail: "",
+  textSize: "default",
+};
+
+const asLanguage = (value) => (value === "Filipino" ? "Filipino" : "English");
+
+const withoutTextSize = (values) => {
+  const copy = { ...values };
+  delete copy.textSize;
+  return copy;
 };
 
 const STATUS_STYLE = {
@@ -167,6 +134,7 @@ export default function AdminProfile({ embedded = false, onBack }) {
   const fileRef = useRef(null);
   const logoFileRef = useRef(null);
   const toastRef = useRef(null);
+  const savingRef = useRef(false);
   useEffect(() => () => clearTimeout(toastRef.current), []);
   useEffect(() => () => { if (avatarPreviewRef.current) URL.revokeObjectURL(avatarPreviewRef.current); }, []);
 
@@ -175,13 +143,9 @@ export default function AdminProfile({ embedded = false, onBack }) {
     getMyProfile()
       .then((data) => {
         const loaded = { ...EMPTY_ADMIN, ...(data.record || data.data || data) };
-        // Language: this device's choice wins; a device with no choice yet
-        // adopts the language saved on the account.
-        let storedLang = null;
-        try { storedLang = localStorage.getItem("pb_lang"); } catch { /* storage unavailable */ }
-        const lang = storedLang || (loaded.language === "Filipino" ? "Filipino" : "English");
-        if (!storedLang) setLanguage(lang);
-        const p = { ...loaded, language: lang };
+        const lang = asLanguage(loaded.language);
+        setLanguage(lang);
+        const p = { ...loaded, language: lang, textSize: normalizeTextSize(loaded.textSize || storedTextSize()) };
         setSaved(p);
         setForm(p);
       })
@@ -217,27 +181,6 @@ export default function AdminProfile({ embedded = false, onBack }) {
 
   const flash = (m) => { setToast(m); clearTimeout(toastRef.current); toastRef.current = setTimeout(() => setToast(""), 3000); };
 
-  const [emailSaving, setEmailSaving] = useState(false);
-  const toggleEmailNotif = async () => {
-    if (emailSaving) return;
-    const next = !form.emailNotif;
-    setEmailSaving(true);
-    setError("");
-    setForm((f) => ({ ...f, emailNotif: next }));
-    try {
-      const res = await updateEmailNotifications(next);
-      const value = typeof res?.emailNotif === "boolean" ? res.emailNotif : next;
-      setForm((f) => ({ ...f, emailNotif: value }));
-      setSaved((s) => ({ ...s, emailNotif: value }));
-      flash(value ? t("Email Notifications turned ON.") : t("Email Notifications turned OFF. No notification emails will be sent."));
-    } catch (err) {
-      setForm((f) => ({ ...f, emailNotif: !next }));
-      setError(t(err?.message || "Couldn't save Email Notifications. Please try again."));
-    } finally {
-      setEmailSaving(false);
-    }
-  };
-
 const onPickLogo = (e) => {
   const file = e.target.files?.[0];
 
@@ -250,42 +193,73 @@ const onPickLogo = (e) => {
 };
 
   const onSave = async () => {
+    if (savingRef.current) return;
     if (!form.fullName.trim() || !form.email.trim()) {
       return flash(t("Full Name and Email are required."));
     }
+    const nextLanguage = asLanguage(form.language);
+    const nextTextSize = normalizeTextSize(form.textSize);
+    if (!TEXT_SIZES.some((s) => s.value === nextTextSize)) {
+      return setError(t("Please choose a valid text size."));
+    }
+    const formRest = withoutTextSize(form);
+    const savedRest = withoutTextSize(saved);
+    const profileChanged = JSON.stringify(formRest) !== JSON.stringify(savedRest) || !!pendingAvatarFile || !!pendingLogoFile;
+    const textSizeChanged = nextTextSize !== normalizeTextSize(saved.textSize);
+    savingRef.current = true;
     setSaving(true); setError("");
     try {
-      let avatar = form.avatar;
-      if (pendingAvatarFile) {
-        const result = await uploadAvatar(pendingAvatarFile);
-        avatar = result.avatar;
+      let p = { ...saved };
+      if (profileChanged) {
+        let avatar = form.avatar;
+        if (pendingAvatarFile) {
+          const result = await uploadAvatar(pendingAvatarFile);
+          avatar = result.avatar;
+        }
+        let farmLogo = form.farmLogo;
+        if (pendingLogoFile) {
+          const result = await uploadFarmLogo(pendingLogoFile);
+          farmLogo = result.farmLogo;
+        }
+        const payload = {
+          fullName: form.fullName, email: form.email, phone: form.phone, address: form.address,
+          avatar, language: nextLanguage, timezone: form.timezone,
+          emailNotif: form.emailNotif, loginAlerts: form.loginAlerts,
+          farmName: form.farmName, farmLocation: form.farmLocation,
+          farmContact: form.farmContact, farmEmail: form.farmEmail,
+        };
+        const updated = await updateMyProfile(payload);
+        p = { ...formRest, avatar, ...(updated?.record || updated?.data || updated || {}), farmLogo, textSize: saved.textSize };
+        p.language = asLanguage(p.language);
+        if (pendingLogoPreview) URL.revokeObjectURL(pendingLogoPreview);
+        setPendingLogoFile(null);
+        setPendingLogoPreview("");
+        clearPendingAvatar();
+        updateStoredUser({ name: p.fullName, email: p.email, avatar: p.avatar });
+        setLanguage(p.language);
       }
-      let farmLogo = form.farmLogo;
-      if (pendingLogoFile) {
-        const result = await uploadFarmLogo(pendingLogoFile);
-        farmLogo = result.farmLogo;
+      let sizeError = false;
+      if (textSizeChanged) {
+        try {
+          await updateTextSize(nextTextSize);
+          p = { ...p, textSize: nextTextSize };
+          updateStoredUser({ textSize: nextTextSize });
+          applyTextSize(nextTextSize);
+        } catch {
+          sizeError = true;
+        }
       }
-      const payload = {
-        fullName: form.fullName, email: form.email, phone: form.phone, address: form.address,
-        avatar, language: form.language, timezone: form.timezone,
-        emailNotif: form.emailNotif, loginAlerts: form.loginAlerts,
-        farmName: form.farmName, farmLocation: form.farmLocation,
-        farmContact: form.farmContact, farmEmail: form.farmEmail,
-      };
-      const updated = await updateMyProfile(payload);
-      const p = { ...form, avatar, ...(updated?.record || updated?.data || updated || {}), farmLogo };
-      if (pendingLogoPreview) URL.revokeObjectURL(pendingLogoPreview);
-      setPendingLogoFile(null);
-      setPendingLogoPreview("");
-      clearPendingAvatar();
       setSaved(p);
-      setForm(p);
-      updateStoredUser({ name: p.fullName, email: p.email, avatar: p.avatar });
-      setLanguage(p.language === "Filipino" ? "Filipino" : "English");
-      flash(t("Profile saved successfully."));
+      setForm(sizeError ? { ...p, textSize: nextTextSize } : p);
+      if (sizeError) {
+        setError(t(profileChanged ? "Your profile was saved, but the text size couldn't be saved. Please try again." : "Couldn't save the text size. Please try again."));
+      } else {
+        flash(t("Profile saved successfully."));
+      }
     } catch (err) {
       setError(t(err?.message || "Couldn't save your profile. Please try again."));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -295,7 +269,7 @@ const onPickLogo = (e) => {
     setPendingLogoPreview("");
     clearPendingAvatar();
     setForm(saved);
-    setLanguage(saved.language === "Filipino" ? "Filipino" : "English");
+    setError("");
   };
 
   const st = STATUS_STYLE[form.employmentStatus] || STATUS_STYLE["Active"];
@@ -400,7 +374,7 @@ const onPickLogo = (e) => {
               <div className="pf-grid">
                 <div className="pf-field">
                   <label className="pf-label">{t("Language")}</label>
-                  <select className="pf-select" value={form.language} onChange={(e) => { set("language", e.target.value); setLanguage(e.target.value); }}>
+                  <select className="pf-select" value={form.language} onChange={(e) => set("language", e.target.value)}>
                     <option>English</option><option>Filipino</option>
                   </select>
                 </div>
@@ -414,7 +388,7 @@ const onPickLogo = (e) => {
               <div style={{ marginTop: 8 }}>
                 <div className="pf-pref-row">
                   <div className="pf-pref-text"><h4>{t("Email Notifications")}</h4><p>{t("Send PoultryBiz notifications by email to you and your Farmers. When off, no notification emails are sent; notifications still appear in the system.")}</p></div>
-                  <button className={`pf-switch ${form.emailNotif ? "on" : ""}`} onClick={toggleEmailNotif} disabled={emailSaving} aria-pressed={!!form.emailNotif} aria-label={t("Toggle email notifications")} />
+                  <button className={`pf-switch ${form.emailNotif ? "on" : ""}`} onClick={() => set("emailNotif", !form.emailNotif)} aria-pressed={!!form.emailNotif} aria-label={t("Toggle email notifications")} />
                 </div>
                 <div className="pf-pref-row">
                   <div className="pf-pref-text"><h4>{t("Login Alerts")}</h4><p>{t("Get notified when a new device logs in to your account.")}</p></div>
@@ -423,7 +397,7 @@ const onPickLogo = (e) => {
               </div>
             </div>
 
-            <TextSizeSection />
+            <TextSizeSection value={form.textSize} savedValue={saved.textSize} onChange={(v) => set("textSize", v)} disabled={saving} />
 
             {}
             {isOwner && (
